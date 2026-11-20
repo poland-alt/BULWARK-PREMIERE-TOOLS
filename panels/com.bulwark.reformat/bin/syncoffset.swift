@@ -165,21 +165,26 @@ func jsonString(_ s: String) -> String {
 // sits black and silent until the moment it was played.
 //   syncoffset --sound <out.json> <file> [<file> ...]   ->   { "items": [ { "path", "duration", "start", "end", "ok" } ] }
 // Sound is anything within 45 dB of the file's loudest moment (and above -60 dB), lasting at least 0.15 s.
-func soundSpan(_ x: [Float]) -> (Double, Double)? {
+// Which hundredths of a second have sound in them (empty if the file is silent throughout).
+func soundFrames(_ x: [Float]) -> [Bool] {
     let n = x.count / HOP
-    if n < 20 { return nil }
+    if n < 20 { return [] }
     var e = [Float](repeating: 0, count: n)
     x.withUnsafeBufferPointer { p in
         for i in 0..<n { var s: Float = 0; vDSP_measqv(p.baseAddress! + i * HOP, 1, &s, vDSP_Length(HOP)); e[i] = 10 * log10(s + 1e-12) }
     }
     var peak: Float = -200
     vDSP_maxv(e, 1, &peak, vDSP_Length(n))
+    if peak < -60 { return [] }
     let floor = max(peak - 45, -60)
-    if peak < -60 { return nil }
+    return e.map { $0 > floor }
+}
+func soundSpan(_ x: [Float]) -> (Double, Double)? {
+    let loud = soundFrames(x), n = loud.count
     let need = 15                                      // 0.15 s of it in a row
     var first = -1, last = -1, run = 0
     for i in 0..<n {
-        if e[i] > floor { run += 1; if run >= need { if first < 0 { first = i - need + 1 }; last = i } } else { run = 0 }
+        if loud[i] { run += 1; if run >= need { if first < 0 { first = i - need + 1 }; last = i } } else { run = 0 }
     }
     if first < 0 { return nil }
     return (Double(first) * Double(HOP) / RATE, Double(last + 1) * Double(HOP) / RATE)
@@ -230,9 +235,27 @@ for (i, p) in recPaths.enumerated() {
     let recOn = onsets(rec)
     // a stretch from early on (past any dead air at the very start) and one from two thirds of the way through
     let len = min(600.0, max(15.0, dur * 0.4))
-    let firstFrom = dur > len + 90 ? 60.0 : 0.0
+    var firstFrom = dur > len + 90 ? 60.0 : 0.0
+    var lateFrom = max(firstFrom, dur * 0.62)
+    // A recording can sit silent for a long while (a media feed nothing has been played on yet): silence matches
+    // nothing, so each stretch is moved to the nearest place that has sound for at least a third of its length.
+    let loud = soundFrames(rec)
+    if !loud.isEmpty {
+        var sums = [Int](repeating: 0, count: loud.count + 1)
+        for j in 0..<loud.count { sums[j + 1] = sums[j] + (loud[j] ? 1 : 0) }
+        func share(_ from: Double) -> Double {
+            let a = min(loud.count, Int(from * 100)), b = min(loud.count, a + Int(len * 100))
+            return b > a ? Double(sums[b] - sums[a]) / Double(Int(len * 100)) : 0
+        }
+        func nearest(_ want: Double, from lo: Double) -> Double {
+            var best = want, bestGap = Double.greatestFiniteMagnitude, t = lo
+            while t + 15 <= dur { if share(t) >= 0.34 && abs(t - want) < bestGap { best = t; bestGap = abs(t - want) }; t += 15 }
+            return best
+        }
+        firstFrom = nearest(firstFrom, from: firstFrom)
+        lateFrom = nearest(max(lateFrom, firstFrom + len * 0.6), from: firstFrom + len * 0.6)
+    }
     let first = locate(masterOn: masterOn, master: master, rec: rec, recOn: recOn, from: firstFrom, length: len)
-    let lateFrom = max(firstFrom, dur * 0.62)
     let late = lateFrom + 30 < dur && lateFrom > firstFrom + len * 0.5 ? locate(masterOn: masterOn, master: master, rec: rec, recOn: recOn, from: lateFrom, length: min(len, dur - lateFrom)) : nil
     guard let m = first else {
         items.append("{\"path\":\(jsonString(p)),\"duration\":\(dur),\"ok\":false,\"error\":\"Too short to match.\"}")

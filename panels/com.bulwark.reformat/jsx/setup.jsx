@@ -169,9 +169,13 @@ if (typeof $.bulwark === "undefined") $.bulwark = {};
             var m = list[k], skip = m.skip || 0, begins = m.at + skip;
             if (begins >= next - 0.05) continue;                     // nothing of it would show before the next one
             var cl;
-            try { cl = place(seq, trackIndex, m.item, m.at, next < 1e11 ? next - m.at : 0); } catch (ePlace) { continue; }
-            var ac = aTrack ? clipAt(aTrack, m.at) : null;
-            if (skip > 0.0005) {
+            var lands = Math.max(0, m.at);                           // a clip cannot land before the sequence starts
+            try { cl = place(seq, trackIndex, m.item, lands, next < 1e11 ? next - lands : 0); } catch (ePlace) { continue; }
+            var ac = aTrack ? clipAt(aTrack, lands) : null;
+            if (m.at < 0) {
+                // it began before the sequence does: it stays at the start, and loses its front instead
+                cl.inPoint = secs(skip); if (ac) ac.inPoint = secs(skip);
+            } else if (skip > 0.0005) {
                 // in point first, then start: the clip then shows source time `skip` at sequence time `at + skip`
                 cl.inPoint = secs(skip); cl.start = secs(begins);
                 if (ac) { ac.inPoint = secs(skip); ac.start = secs(begins); }
@@ -391,7 +395,7 @@ if (typeof $.bulwark === "undefined") $.bulwark = {};
 
             // livestream media that was matched to the master, in the order it played: [{ path, offset, item, at }]
             var timedMedia = [];
-            for (i = 0; i < M.length; i++) if (M[i].offset !== undefined && M[i].offset !== null) { M[i].item = itemByPath(M[i].path); M[i].at = M[i].offset - base; M[i].skip = +M[i].skip || 0; if (M[i].item && M[i].at + M[i].skip >= 0) timedMedia.push(M[i]); }
+            for (i = 0; i < M.length; i++) if (M[i].offset !== undefined && M[i].offset !== null) { M[i].item = itemByPath(M[i].path); M[i].at = M[i].offset - base; M[i].skip = +M[i].skip || 0; if (M[i].at + M[i].skip < 0) M[i].skip = -M[i].at; if (M[i].item) timedMedia.push(M[i]); }      // one that began before everything else loses that much of its front
             timedMedia.sort(function (a, b) { return (a.at + a.skip) - (b.at + b.skip); });
             var mediaSpans = [];                         // where media sits in the media layout nest: [{ at, end }]
             function fitInside(item) {                   // 100 for a 1920x1080 clip; smaller or larger ones are brought to that size
@@ -509,6 +513,10 @@ if (typeof $.bulwark === "undefined") $.bulwark = {};
                 skipped += timedMedia.length - placedMedia;
                 if (placedMedia) notes.push(placedMedia + " media clip" + (placedMedia === 1 ? "" : "s") + " placed full screen on V" + (mTrack + 1) + " of the main sequence, where " + (placedMedia === 1 ? "it" : "they") + " played. Choose a media layout to have them in the media frame instead.");
             }
+            // media with no place on the clock is only imported: say so, rather than leave the editor looking for it
+            var unplaced = [];
+            for (i = 0; i < M.length; i++) if ((M[i].offset === undefined || M[i].offset === null) && !/\.(png|jpe?g|gif|psd|tiff?|webp|heic)$/i.test(M[i].path)) unplaced.push(String(M[i].path).split("/").pop());
+            if (unplaced.length) notes.unshift("Not placed: " + unplaced.join(", ") + (unplaced.length === 1 ? " was" : " were") + " imported, but " + (cfg.master ? "its sound could not be found on the master recording" : "no sound was found in it to go by") + ", so the media frame was left without it. Place it by hand.");
             if (skipped) notes.push(skipped + " media clip" + (skipped === 1 ? " was" : "s were") + " imported but not placed (it overlaps another, or there was no room): place by hand.");
 
             // 5. the voice tracks' effects, on any voice track the template did not already cover
