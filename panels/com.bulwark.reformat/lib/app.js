@@ -96,18 +96,22 @@
           var wav = WORK + '/audio.wav';
           jsx('$.bulwark.exportAudio(' + q(wav) + ')', function (r2) {
             if (r2 !== 'OK') return cb(r2.split('|').slice(1).join('|') || 'Premiere could not export the audio.');
-            var began = Date.now();
-            function stage(p) {      // what the transcriber says it is doing right now
-              var pct = Math.round((parseFloat(p[1]) || 0) * 100), t = E.clock((Date.now() - began) / 1000);
-              if (p[0] === 'download') status('Downloading the speech model: ' + pct + '% of 450 MB (this Mac\'s first time only)…  ' + t);
-              else if (p[0] === 'load') status('Loading the speech model (the first time on a Mac takes up to a minute)…  ' + t);
-              else if (p[0] === 'transcribe') status('Transcribing on this Mac…  ' + t);
+            // Two helpers run side by side and either can be the last to finish (on a long sequence the word timing
+            // takes minutes longer than the words), so one clock covers both and never stops while either is going.
+            var began = Date.now(), now = null, timing = 0, heard, tight, left = 2;
+            function show() {
+              var t = E.clock((Date.now() - began) / 1000), pct = now ? Math.round((parseFloat(now[1]) || 0) * 100) : 0;
+              if (heard !== undefined) status('Timing each word' + (timing ? ': ' + Math.round(timing * 100) + '%' : '') + (mins > 10 ? ' (a couple of minutes for a ' + mins + ' minute sequence)' : '') + '…  ' + t);
+              else if (!now) status('Starting the transcriber…  ' + t);
+              else if (now[0] === 'download') status('Downloading the speech model: ' + pct + '% of 450 MB (this Mac\'s first time only)…  ' + t);
+              else if (now[0] === 'load') status('Loading the speech model (the first time on a Mac takes up to a minute)…  ' + t);
+              else status('Transcribing on this Mac…  ' + t);
             }
-            status('Starting the transcriber…');
-            // Parakeet for the words, Apple's dictation recogniser for tight word times, side by side
-            var heard, tight, left = 2;
+            function stage(p) { now = p; }      // what the transcriber says it is doing right now
+            var clock = setInterval(show, 1000); show();
             function both() {
-              if (--left) return;
+              if (--left) return show();
+              clearInterval(clock);
               var w = heard && heard.words && heard.words.length ? heard.words : null, t = tight && tight.words && tight.words.length ? tight.words : null;
               if (!w && !(heard && heard.words)) {
                 // Parakeet could not run (no internet for the model, older Mac): Apple's recognisers alone, if this Mac has them
@@ -125,8 +129,8 @@
               cep.fs.writeFile(cache, JSON.stringify({ total: info.total, words: m.words, timed: m.timed, tight: info.tight }));
               cb(null, info);
             }
-            runHelper([PARAKEET, wav, WORK + '/words.json', MODELS + '/parakeet', 'v2'], WORK + '/words.json', function (r3) { heard = r3; both(); }, stage);
-            runHelper([HELPER, wav, WORK + '/tight.json', 'tight'], WORK + '/tight.json', function (r4) { tight = r4; both(); });
+            runHelper([PARAKEET, wav, WORK + '/words.json', MODELS + '/parakeet', 'v2'], WORK + '/words.json', function (r3) { heard = r3 || null; both(); }, stage);
+            runHelper([HELPER, wav, WORK + '/tight.json', 'tight'], WORK + '/tight.json', function (r4) { tight = r4 || null; both(); }, function (p) { if (p[0] === 'time') timing = parseFloat(p[1]) || 0; });
           });
         }, 60);
       });

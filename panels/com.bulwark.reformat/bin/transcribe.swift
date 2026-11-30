@@ -1,6 +1,7 @@
 // Bulwark transcriber: word-timed transcript of an audio file, on this Mac (Apple SpeechAnalyzer, macOS 26+).
 // usage: transcribe <audio file> <output json> [tight]
 // Writes {"words":[{"s":start,"e":end,"w":"text"}...],"timed":share of words with tight timing} or {"error":"..."}.
+// In "tight" mode, how far through the audio it has got (0 to 1) is kept in <output json>.progress as "time 0.42".
 //
 // Two recognisers run over the same audio. SpeechTranscriber hears the words best but its word times include the
 // silence before a word (a word after a pause "starts" when the pause does). DictationTranscriber mishears more
@@ -20,9 +21,10 @@ func finish(_ out: String, _ obj: [String: Any], _ code: Int32) -> Never {
 func key(_ s: String) -> String { return String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }) }
 
 @available(macOS 26.0, *)
-func collect<S: AsyncSequence>(_ results: S, _ text: @escaping (S.Element) -> AttributedString) async throws -> [W] {
+func collect<S: AsyncSequence>(_ results: S, _ reached: (@Sendable (Double) -> Void)? = nil, _ text: @escaping (S.Element) -> AttributedString) async throws -> [W] {
     var words: [W] = []
     for try await r in results {
+        if let reached = reached, let last = words.last { reached(last.e) }
         let t = text(r)
         for run in t.runs {
             guard let tr = run.audioTimeRange else { continue }
@@ -99,6 +101,12 @@ func merge(_ a: [W], _ b0: [W]) -> ([W], Double) {
     return (out, Double(at.filter { $0 >= 0 }.count) / Double(a.count))
 }
 
+final class Told: @unchecked Sendable {              // lets a progress note through at most once a second
+    private var last = Date.distantPast
+    private let lock = NSLock()
+    func due() -> Bool { lock.lock(); defer { lock.unlock() }; if Date().timeIntervalSince(last) < 1 { return false }; last = Date(); return true }
+}
+
 @main
 struct Main {
     static func main() async {
@@ -121,8 +129,15 @@ struct Main {
             }
             func r(_ x: Double) -> Double { return (x * 1000).rounded() / 1000 }
             func js(_ ws: [W]) -> [[String: Any]] { return ws.map { ["s": r($0.s), "e": r($0.e), "w": $0.w] } }
-            if a.count > 3 && a[3] == "tight" {        // only the tightly timed words: the panel pairs them with WhisperKit's words
-                finish(out, ["words": js(try await run(dictation, Task { try await collect(dictation.results) { $0.text } }))], 0)
+            if a.count > 3 && a[3] == "tight" {        // only the tightly timed words: the panel pairs them with Parakeet's words
+                // A long sequence takes minutes: say how far through the audio the words have got, about once a second.
+                let length: Double = { if let f = try? AVAudioFile(forReading: url), f.fileFormat.sampleRate > 0 { return Double(f.length) / f.fileFormat.sampleRate }; return 0 }()
+                let told = Told()
+                let reached: @Sendable (Double) -> Void = { at in
+                    guard length > 0, told.due() else { return }
+                    try? String(format: "time %.3f", min(1, max(0, at / length))).write(toFile: out + ".progress", atomically: true, encoding: .utf8)
+                }
+                finish(out, ["words": js(try await run(dictation, Task { try await collect(dictation.results, reached) { $0.text } }))], 0)
             }
             async let heard = run(speech, Task { try await collect(speech.results) { $0.text } })
             async let timed = run(dictation, Task { try await collect(dictation.results) { $0.text } })
