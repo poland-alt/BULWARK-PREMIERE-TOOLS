@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.6.5",
-      "notes": "Transcribing a long sequence no longer looks frozen: the clock keeps running and a 'Timing each word' stage shows how far it has got (about two minutes for an hour-long sequence). Also in this update: Setup syncs a media feed that is silent at the start and puts it in the media frame.",
+      "version": "2.6.6",
+      "notes": "Reframe: reads which camera each multicam (AutoCut) cut shows and lays it out as that camera or wide shot. Three-person shows: wides with three people stack all three; three people plus media use the PIP frame. Wide-shot order now offers all three people.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "67764ab65ee89c68d4ed73430f008f83cfc20f6b1ea5f64a8efaf90c3606ac94",
+        "CSXS/manifest.xml": "7d61096fa022200b71f141ea96993752197657b32601c19312a46a5604bd53f7",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -112,9 +112,9 @@
         "bin/syncoffset.swift": "2c6ab160db3f135b84f47a1d375813a389546dda53fa29a2375033960a1e112b",
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
-        "index.html": "84fb53670b6408422f06ff4754ec71605f11d4cdf6a7df41cd85c3a69df855ec",
+        "index.html": "0a53ab88b540712cb7f7a8ba97c43dfb7151eb73186488b4bc96c33e1fc301b7",
         "jsx/captions.jsx": "f0a7c19894850375c0c88f7661942e89224889fc47fca9b9c50e7a8107156ebd",
-        "jsx/reformat.jsx": "3960601291321ff8e61c4f6f374fb9434afa18535dc6f10952dfedf7242efad4",
+        "jsx/reformat.jsx": "462313242dfa2f52088d607bfffb4f28e69bcb3cbb32ec8875c470d94e3108e6",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
         "lib/app.js": "cca4070e0d676a9b1838fc49eba6bbb3b5643400ae0e45d03bd7ac8484890c77",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "O9/Oq8mGkNlgFD6jJpVXxiGFrjkz/9Io6EBptQVN0FVWmQCiH5LdiKiHTkKlNw+54D1P+m8EjoGDpyRbneg4LQ=="
+      "sig": "s7s8zSzcVgXkdBeGwPcfzIMhjSto4fAqwJKeZgPW88gzgwDfZfCJGTpsvImGw2bDcUvtFMD1LRc3QkJrPq8S+w=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "T2aXPnuWvgaCBzrEnfH8nWUvQIbCAYLqvQb/BK/zlYbMLq3k4vfUQc00Vqp/n/c5s/Ziqlp35LLCExX0d/QcFw=="
+      "sig": "wdslf/+5Bt5YfaPHNbfO04nD9/kXsAGDxel+k2Aju5QvdKgiMMr75rb/oKVJr39qQnk4DN3olyCoyMswnO6YNg=="
     }
   }
 }

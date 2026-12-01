@@ -312,6 +312,24 @@ $.bulwark.vert = {
             }
         }
     }
+    // Puts a project item on a video track without its sound. Premiere drops the sound on the audio tracks too, over
+    // whatever is there (it once cut the head off a music clip, which then looked new and was deleted), so the sound
+    // is aimed at audio tracks that are empty for that stretch and then removed.
+    // Returns the new video clip, or null.
+    function overwriteVideo(seq, vt, item, s, e) {
+        var had = audioKeys(seq), af = -1, a, c, tr = seq.videoTracks[vt], put = null;
+        for (a = seq.audioTracks.numTracks - 1; a >= 0; a--) {
+            var ac = seq.audioTracks[a].clips, busy = false;
+            for (c = 0; c < ac.numItems; c++) if (ac[c].start.seconds < e - EPS && ac[c].end.seconds > s + EPS) { busy = true; break; }
+            if (busy) break;
+            af = a;
+        }
+        function find() { for (var k = 0; k < tr.clips.numItems; k++) if (Math.abs(tr.clips[k].start.seconds - s) < EPS && tr.clips[k].projectItem && tr.clips[k].projectItem.nodeId === item.nodeId) return tr.clips[k]; return null; }
+        if (af >= 0) { try { seq.overwriteClip(item, time(s), vt, af); } catch (e1) {} put = find(); }
+        if (!put) { tr.overwriteClip(item, time(s)); put = find(); }
+        removeNewAudio(seq, had);
+        return put;
+    }
     function firstFreeTrack(seq, from, s, e) {
         for (var x = from; x < seq.videoTracks.numTracks; x++) {
             var cl = seq.videoTracks[x].clips, busy = false;
@@ -488,6 +506,8 @@ $.bulwark.vert = {
             if (bySize[0].area > bySize[1].area * 1.4) media = bySize[0];
         }
         if (media) { var ppl = []; for (i = 0; i < cams.length; i++) if (cams[i] !== media) ppl.push(cams[i]); cams = ppl; }
+        // media that covers the whole frame is laid over the people, not shown beside them: it has no window in the layout
+        if (media && media.area >= W * H * 0.8) media.full = true;
         // an image that covers part of the frame (not a full-frame overlay) is media too
         for (i = 0; i < stills.length; i++) {
             var sv = visRect(stills[i].clip, W, H), part = sv.area / (W * H);
@@ -502,7 +522,8 @@ $.bulwark.vert = {
     // Builds "<wide> VERT": a 1080x1920 copy of the wide nest with its cameras stacked inside the show's frame.
     // order: "auto" (every camera; left to right in the 16x9 becomes top to bottom) or track numbers top to bottom,
     // e.g. "3,1,2". Only the cameras named are stacked, so "3,1" on a three-camera wide makes a two-person 2-up.
-    // A nest with media in it becomes: 2 people + media -> 3-UP with the media in the middle; 1 person + media -> 2-up.
+    // A nest with media in it becomes: 3 people + media -> PIP (one on top, media, two side by side below);
+    // 2 people + media -> 3-UP with the media in the middle; 1 person + media -> 2-up.
     function buildVerticalNest(wide, showBin, review, order) {
         var nestName = wide.name + " VERT", nn = 2;
         while (seqNamed(nestName)) nestName = wide.name + " VERT " + (nn++);
@@ -524,8 +545,8 @@ $.bulwark.vert = {
                 keep[t].push({ clip: nc[c], at: nc[c].start.seconds, v: visRect(orig, wideW, wideH), k16: getScale(orig) / 100 });
             }
         }
-        if (media && cams.length > 2) {
-            review.push("\"" + wide.name + "\" has " + cams.length + " people and media in it; the media was left out of \"" + nest.name + "\". Add it by hand.");
+        if (media && media.full) {
+            if (cams.length > 1) review.push("\"" + wide.name + "\" has full-screen media on V" + (media.track + 1) + "; \"" + nest.name + "\" shows the " + cams.length + " people without it.");
             for (c = 0; keep[media.track] && c < keep[media.track].length; c++) junk.push(keep[media.track][c].clip);
             media = null;
         }
@@ -574,10 +595,10 @@ $.bulwark.vert = {
             cams.sort(function (a, b) { return stackedAlready ? a.y - b.y : a.x - b.x; });
         }
         if (cams.length > 3) { review.push("\"" + wide.name + "\" has " + cams.length + " camera tracks; only the first three were stacked."); cams.length = 3; }
-        if (media && cams.length > 2) cams.length = 2;
-        // rows: 3 people, or 2 people around the media -> 3-UP frame; 2 people, or 1 person over the media -> 2-up frame
-        var n = cams.length, three = media ? n === 2 : n !== 2, rowH = three ? CFG.rowH3 : CFG.rowH2, top = 0;
-        var rows = media ? (three ? [CFG.rows3[0], CFG.rows3[2]] : [CFG.rows2[0]]) : (three ? CFG.rows3 : CFG.rows2);
+        // rows: 3 people, or 2 or 3 people around the media -> 3-row frame; 2 people, or 1 person over the media -> 2-up frame
+        // pip: 3 people and media. One person in the top window, the media in the middle, two people side by side below.
+        var n = cams.length, pip = !!media && n === 3, three = media ? n >= 2 : n !== 2, rowH = three ? CFG.rowH3 : CFG.rowH2, top = 0;
+        var rows = media ? (three ? [CFG.rows3[0], CFG.rows3[2], CFG.rows3[2]] : [CFG.rows2[0]]) : (three ? CFG.rows3 : CFG.rows2);
         for (var k = 0; k < n; k++) {
             var trk = keep[cams[k].track] || [];
             top = Math.max(top, cams[k].track);
@@ -592,6 +613,17 @@ $.bulwark.vert = {
                 var nx = 0.5 - (u - 0.5) * sz[0] * sc / CFG.width;
                 nx = Math.max(0.5 - slack, Math.min(0.5 + slack, nx));
                 var cropTB = Math.max(0, (sz[1] * sc - rowH) / 2 / (sz[1] * sc) * 100);
+                if (pip && k > 0) {
+                    // half-width window: the picture just as tall as the row, the person in the middle of the window,
+                    // and whatever spills over the divider cropped off
+                    sc = rowH / sz[1];
+                    var picW = sz[0] * sc, halfW = picW / 2, x0 = k === 1 ? 0 : CFG.pipEdge[1], x1 = k === 1 ? CFG.pipEdge[0] : CFG.width;
+                    var pcx = clamp((x0 + x1) / 2 - (u - 0.5) * picW, x1 - halfW, x0 + halfW);
+                    setScale(cl2, sc * 100);
+                    setPos(cl2, [pcx / CFG.width, rows[k]]);
+                    setCrop(cl2, k === 2 ? Math.max(0, (x0 - (pcx - halfW)) / picW * 100) : 0, 0, k === 1 ? Math.max(0, (pcx + halfW - x1) / picW * 100) : 0, 0);
+                    continue;
+                }
                 setScale(cl2, sc * 100);
                 setPos(cl2, [nx, rows[k]]);
                 setCrop(cl2, 0, cropTB, 0, cropTB);
@@ -621,8 +653,8 @@ $.bulwark.vert = {
             }
             if (shortfall) review.push("\"" + nest.name + "\": the media does not fill its window, so there is nothing behind its edges. Add a background plate under it if needed.");
         }
-        var frame = frameIn(showBin, three ? "3up" : "2up");
-        if (!frame) review.push("\"" + showBin.name + "\" has no " + (three ? "3-UP" : "2-up") + " frame, so \"" + nest.name + "\" has no frame on it.");
+        var frame = frameIn(showBin, pip ? "pip" : (three ? "3up" : "2up"));
+        if (!frame) review.push("\"" + showBin.name + "\" has no " + (pip ? "3-person PIP" : (three ? "3-UP" : "2-up")) + " frame, so \"" + nest.name + "\" has no frame on it.");
         else {
             var ft = firstFreeTrack(nest, top + 1, 0, end);
             if (ft < 0 || !placeStill(nest, frame, ft, 0, end)) review.push("Could not place " + frame.name + " in \"" + nest.name + "\"; add it on the top track.");
@@ -643,22 +675,39 @@ $.bulwark.vert = {
     };
 
     // Camera tracks of the wide nest used by the open sequence, each with the name of the single-camera nest
-    // built on the same footage ("JVL", "Tim", ...). Returns "OK|<wide name>|<track no>:<name>|...".
+    // built on the same footage ("JVL", "Tim", ...). Returns "OK|<wide names>|<track no>:<name>|...".
     $.bulwark.listCameras = function () {
         try {
             var seq = app.project.activeSequence;
             if (!seq) return "ERR|No sequence is open.";
-            var wide = null, singles = [], seen = {}, t, c;
-            for (t = 0; t < seq.videoTracks.numTracks; t++) {
-                for (c = 0; c < seq.videoTracks[t].clips.numItems; c++) {
-                    var ns = seqFor(seq.videoTracks[t].clips[c].projectItem);
-                    if (!ns || seen[ns.sequenceID]) continue;
-                    seen[ns.sequenceID] = true;
-                    if (ns.frameSizeVertical > ns.frameSizeHorizontal) continue;
-                    if (populatedTracks(ns) > 1) { if (!wide && (wideByName(ns.name) || !multicamOn(seq, t, seq.videoTracks[t].clips[c]))) wide = ns; } else singles.push(ns);
+            var wides = [], singles = [], seen = {}, t, c, i;
+            function sortNest(ns, isMulticam) {
+                if (!ns || seen[ns.sequenceID]) return;
+                seen[ns.sequenceID] = true;
+                if (ns.frameSizeVertical > ns.frameSizeHorizontal) return;
+                if (populatedTracks(ns) < 2) { singles.push(ns); return; }
+                if (!isMulticam || wideByName(ns.name)) { wides.push(ns); return; }
+                // a multicam clip shows one of its tracks at a time: the wide shots are among the nests on those tracks
+                for (var a = 0; a < ns.videoTracks.numTracks; a++) {
+                    var cl = ns.videoTracks[a].clips;
+                    for (var b = 0; b < cl.numItems; b++) sortNest(seqFor(cl[b].projectItem), false);
                 }
             }
-            if (!wide) return "ERR|No wide-shot nest in \"" + seq.name + "\".";
+            for (t = 0; t < seq.videoTracks.numTracks; t++) {
+                for (c = 0; c < seq.videoTracks[t].clips.numItems; c++) {
+                    var tc0 = seq.videoTracks[t].clips[c], ns0 = seqFor(tc0.projectItem);
+                    if (ns0 && !seen[ns0.sequenceID]) sortNest(ns0, populatedTracks(ns0) > 1 && multicamOn(seq, t, tc0));
+                }
+            }
+            if (!wides.length) return "ERR|No wide-shot nest in \"" + seq.name + "\".";
+            // the order is picked for the wide with the most people; the others follow it by track number
+            var wide = null, parts = null, nMedia = 0, names = [];
+            for (i = 0; i < wides.length; i++) {
+                var pw = nestParts(wides[i]);
+                if (pw.media && !pw.media.full) nMedia++;
+                names.push(wides[i].name.replace(/[|]/g, " "));
+                if (!parts || pw.cams.length > parts.cams.length) { parts = pw; wide = wides[i]; }
+            }
             function nestNameFor(item) {
                 for (var i = 0; i < singles.length; i++) {
                     for (var a = 0; a < singles[i].videoTracks.numTracks; a++) {
@@ -669,13 +718,14 @@ $.bulwark.vert = {
                 return null;
             }
             // people only: media inside the nest and switched-off clips are not part of the order
-            var out = [], parts = nestParts(wide);
+            var out = [];
             for (t = 0; t < parts.cams.length; t++) {
                 var nm = nestNameFor(parts.cams[t].item) || shortName(parts.cams[t].name);
                 out.push((parts.cams[t].track + 1) + ":" + nm.replace(/[|:]/g, " "));
             }
-            if (parts.media) out.push("0:media");
-            return "OK|" + wide.name.replace(/[|]/g, " ") + "|" + out.join("|");
+            // "media": every wide has media in a window. "somemedia": only some of them do.
+            if (nMedia) out.push(nMedia === wides.length ? "0:media" : "0:somemedia");
+            return "OK|" + names.join(", ") + "|" + out.join("|");
         } catch (err) { return "ERR|" + String(err); }
     };
 
@@ -867,35 +917,50 @@ $.bulwark.vert = {
         pp.setValue([pcx / W, pos[1]], true);
         return "moved";
     }
-    // A stacked vertical wide: each face found in a row moves that row's camera so the face is centred.
+    // A stacked vertical wide: each face found in a window moves that window's camera so the face is centred.
+    // A window is a full-width row, or one half of the bottom row of a PIP nest (told by the camera's side crop).
     function centreNest(nest, frames) {
-        var W = nest.frameSizeHorizontal, rows = [], t, c, i, k, moved = 0;
+        var W = nest.frameSizeHorizontal, wins = [], t, c, i, k, moved = 0;
+        function num(q) { var v = 0; try { v = q ? Number(q.getValue()) : 0; } catch (e) {} return v; }
         for (t = 0; t < nest.videoTracks.numTracks; t++) {
             var cl = nest.videoTracks[t].clips;
             for (c = 0; c < cl.numItems; c++) {
                 if (!isCameraClip(cl[c]) || isMediaName(cl[c].name)) continue;   // media in a window is not a person
-                var pp = prop(motion(cl[c]), "Position"), y = 0.5, hit = null;
+                var m = motion(cl[c]), pp = prop(m, "Position"), y = 0.5, x0 = 0, x1 = W, hit = null;
                 try { y = pp.getValue()[1]; } catch (e) {}
-                for (i = 0; i < rows.length; i++) if (Math.abs(rows[i].y - y) < 0.03) hit = rows[i];
-                if (!hit) { hit = { y: y, clips: [], xs: [] }; rows.push(hit); }
+                var cL = num(prop(m, "Crop Left")), cR = num(prop(m, "Crop Right"));
+                if (Math.abs(y - CFG.rows3[2]) < 0.02 && cR > 0.5 && cL <= 0.5) x1 = CFG.pipEdge[0];
+                else if (Math.abs(y - CFG.rows3[2]) < 0.02 && cL > 0.5 && cR <= 0.5) x0 = CFG.pipEdge[1];
+                for (i = 0; i < wins.length; i++) if (Math.abs(wins[i].y - y) < 0.03 && wins[i].x0 === x0 && wins[i].x1 === x1) hit = wins[i];
+                if (!hit) { hit = { y: y, x0: x0, x1: x1, clips: [], xs: [] }; wins.push(hit); }
                 hit.clips.push(cl[c]);
             }
         }
         for (i = 0; i < frames.length; i++) {
             for (k = 0; k < frames[i].length; k++) {
                 var f = frames[i][k], best = null;
-                for (t = 0; t < rows.length; t++) if (Math.abs(rows[t].y - f.y) < 0.13 && (!best || Math.abs(rows[t].y - f.y) < Math.abs(best.y - f.y))) best = rows[t];
+                for (t = 0; t < wins.length; t++) {
+                    if (Math.abs(wins[t].y - f.y) >= 0.13 || f.x * W < wins[t].x0 || f.x * W > wins[t].x1) continue;
+                    if (!best || Math.abs(wins[t].y - f.y) < Math.abs(best.y - f.y)) best = wins[t];
+                }
                 if (best) best.xs.push(f.x);
             }
         }
-        for (i = 0; i < rows.length; i++) {
-            if (!rows[i].xs.length) continue;
-            var shift = (0.5 - median(rows[i].xs)) * W;
-            for (c = 0; c < rows[i].clips.length; c++) {
-                var clip = rows[i].clips[c], p2 = prop(motion(clip), "Position"), sz = pixelSize(clip.projectItem);
+        for (i = 0; i < wins.length; i++) {
+            var w = wins[i];
+            if (!w.xs.length) continue;
+            var shift = ((w.x0 + w.x1) / 2 / W - median(w.xs)) * W;
+            for (c = 0; c < w.clips.length; c++) {
+                var clip = w.clips[c], m2 = motion(clip), p2 = prop(m2, "Position"), sz = pixelSize(clip.projectItem);
                 if (!p2) continue;
                 var pos = p2.getValue(), pcx = pos[0] * W + shift;
-                if (sz) { var half = sz[0] * getScale(clip) / 100 / 2; pcx = clamp(pcx, W - half, half); }
+                if (sz) {
+                    var picW = sz[0] * getScale(clip) / 100, half = picW / 2;
+                    pcx = clamp(pcx, w.x1 - half, w.x0 + half);
+                    // a half-width window: crop again to the divider now that the picture has moved
+                    if (w.x1 < W) { var qr = prop(m2, "Crop Right"); if (qr) qr.setValue(Math.max(0, (pcx + half - w.x1) / picW * 100), true); }
+                    if (w.x0 > 0) { var ql = prop(m2, "Crop Left"); if (ql) ql.setValue(Math.max(0, (w.x0 - (pcx - half)) / picW * 100), true); }
+                }
                 p2.setValue([pcx / W, pos[1]], true);
             }
             moved++;
@@ -957,13 +1022,95 @@ $.bulwark.vert = {
         } catch (err) { return "ERR|" + String(err) + (err && err.line ? " (line " + err.line + ")" : ""); }
     };
 
+    // ---- Which camera does each multicam clip show? ----------------------------------------------------
+    // Premiere does not say which angle a multicam clip is on, so it is read off the picture: angleFrames() exports
+    // one frame of the timeline per multicam clip, plus the same moment of every nest on the multicam's tracks; the
+    // panel finds the angle whose frame is the same picture and hands reformat() the answer.
+    var TICKS = 254016000000;
+    // Timecode text for a moment in a sequence, to the frame, in the format that sequence displays.
+    function tcAt(s, sec) {
+        var fd = Number(s.timebase) / TICKS, N = Math.round(1 / fd), fmt = 0, zero = 0;
+        try { fmt = s.getSettings().videoDisplayFormat; } catch (e) {}
+        try { zero = Number(s.zeroPoint) / TICKS; } catch (e1) {}
+        var f = Math.round((sec + zero) / fd), drop = fmt === 102 || fmt === 106, sep = drop ? ";" : ":";
+        if (drop) { var D = N === 60 ? 4 : 2, per10 = N * 600 - 9 * D, tens = Math.floor(f / per10), r = f % per10; f += 9 * D * tens + (r > D ? D * Math.floor((r - D) / (N * 60 - D)) : 0); }
+        function p(n) { return (n < 10 ? "0" : "") + n; }
+        var ff = f % N, ts = Math.floor(f / N);
+        return p(Math.floor(ts / 3600)) + sep + p(Math.floor(ts % 3600 / 60)) + sep + p(ts % 60) + sep + p(ff);
+    }
+    // The clip on one track of a nest that is playing at a moment (seconds in the nest), or null.
+    function clipAt(tr, sec) {
+        for (var c = 0; c < tr.clips.numItems; c++) if (tr.clips[c].start.seconds <= sec + EPS && tr.clips[c].end.seconds > sec + EPS) return tr.clips[c];
+        return null;
+    }
+    // Returns "OK|<clip start>~<timeline frame>~<track no>><angle frame>~...|..." for the multicam clips of the open
+    // sequence ("OK|" when it has none). Only angles that are nests can be exported; a multicam of raw files is skipped.
+    $.bulwark.angleFrames = function () {
+        try {
+            var seq = app.project.activeSequence;
+            if (!seq) return "ERR|No sequence is open.";
+            app.enableQE();
+            var clips = [], jobs = {}, order = [], files = [], t, c, i, k;
+            for (t = 0; t < seq.videoTracks.numTracks; t++) {
+                var tr = seq.videoTracks[t];
+                for (c = 0; c < tr.clips.numItems; c++) {
+                    var cl = tr.clips[c], ns = cl.disabled ? null : seqFor(cl.projectItem);
+                    if (!ns || populatedTracks(ns) < 2 || wideByName(ns.name) || !multicamOn(seq, t, cl)) continue;
+                    var mid = (cl.start.seconds + cl.end.seconds) / 2, src = cl.inPoint.seconds + (mid - cl.start.seconds), o = { s: cl.start.seconds, mid: mid, cands: [] };
+                    for (k = 0; k < ns.videoTracks.numTracks; k++) {
+                        var ac = clipAt(ns.videoTracks[k], src), as = ac && !ac.disabled ? seqFor(ac.projectItem) : null;
+                        if (!as) continue;
+                        if (!jobs[as.sequenceID]) { jobs[as.sequenceID] = []; order.push(as.sequenceID); }
+                        var cand = { track: k + 1, path: "" };
+                        o.cands.push(cand);
+                        jobs[as.sequenceID].push({ at: ac.inPoint.seconds + (src - ac.start.seconds), cand: cand });
+                    }
+                    if (o.cands.length) clips.push(o);
+                }
+            }
+            if (!clips.length) return "OK|";
+            var dir = Folder.temp.fsName, stamp = new Date().getTime(), n = 0;
+            function shot(q, s, sec) {
+                var base = dir + "/bulwark_angle_" + stamp + "_" + (n++);
+                q.exportFramePNG(tcAt(s, sec), base);
+                var real = new File(base + ".png").exists ? base + ".png" : base;   // Premiere adds its own .png
+                if (!new File(real).exists) return "";
+                files.push(real);
+                return real;
+            }
+            var q0 = qe.project.getActiveSequence();
+            for (i = 0; i < clips.length; i++) clips[i].tl = shot(q0, seq, clips[i].mid);
+            for (i = 0; i < order.length; i++) {
+                var as2 = seqById(order[i]);
+                app.project.openSequence(order[i]);
+                var q = qe.project.getActiveSequence();
+                for (k = 0; k < jobs[order[i]].length; k++) jobs[order[i]][k].cand.path = shot(q, as2, jobs[order[i]][k].at);
+                try { q.close(); } catch (eC) {}     // do not leave a tab open for every camera
+            }
+            app.project.openSequence(seq.sequenceID);
+            $.bulwark._angleFiles = files;
+            var out = [];
+            for (i = 0; i < clips.length; i++) {
+                if (!clips[i].tl) continue;
+                var row = [clips[i].s.toFixed(3), clips[i].tl];
+                for (k = 0; k < clips[i].cands.length; k++) if (clips[i].cands[k].path) row.push(clips[i].cands[k].track + ">" + clips[i].cands[k].path);
+                if (row.length > 2) out.push(row.join("~"));
+            }
+            return "OK|" + out.join("|");
+        } catch (err) { return "ERR|" + String(err) + (err && err.line ? " (line " + err.line + ")" : ""); }
+    };
+
     // perSection: layouts for single media sections, "<section start sec>=<layout>;...", e.g. "15.35=pip;79.95=full".
-    $.bulwark.reformat = function (showBinName, layout, order, rebuild, blur, perSection) {
+    // angles: what each multicam clip shows, "<clip start sec>=<track no of its nest>;...", from the panel (see angleFrames).
+    $.bulwark.reformat = function (showBinName, layout, order, rebuild, blur, perSection, angles) {
         if (layout !== "mid3" && layout !== "pip" && layout !== "full") layout = "2up";
         function isStacked(l) { return l === "mid3" || l === "pip"; }
         function nameOf(l) { return l === "pip" ? "3-person PIP" : (l === "mid3" ? "3-UP with media in the middle" : (l === "full" ? "full screen over a blurred copy" : "2-up")); } // ExtendScript mis-parses chained ?: without brackets
         var notes = [], review = [];
         try {
+            var af = $.bulwark._angleFiles || [];
+            for (var fi = 0; fi < af.length; fi++) { try { new File(af[fi]).remove(); } catch (eF) {} }
+            $.bulwark._angleFiles = null;
             var src = app.project.activeSequence;
             if (!src) return "ERR|Open the 16x9 sequence you want to convert first.";
             var srcW = src.frameSizeHorizontal, srcH = src.frameSizeVertical;
@@ -1034,9 +1181,39 @@ $.bulwark.vert = {
             }
             app.project.openSequence(seq.sequenceID);
             var fill = CFG.height / srcH; // 1.7778 for a 1080-high source: fills the vertical frame top to bottom
+            var T = seq.videoTracks.numTracks, t, c;
+
+            // 1b. A multicam clip whose angle is known is swapped for the nest on that angle (a camera, or a wide shot),
+            // so the steps below lay it out like any other camera or wide clip.
+            var nAngle = 0, angleOf = {}, angleItems = [], ap = String(angles || "").split(";");
+            for (i = 0; i < ap.length; i++) { var kv = ap[i].split("="); if (kv.length === 2 && parseInt(kv[1], 10) > 0) angleOf[Math.round(parseFloat(kv[0]) * 100)] = parseInt(kv[1], 10); }
+            for (t = 0; t < T && angles; t++) {
+                var mtr = seq.videoTracks[t], swaps = [];
+                for (c = 0; c < mtr.clips.numItems; c++) {
+                    var mcl = mtr.clips[c], mns = seqFor(mcl.projectItem), trackNo = angleOf[Math.round(mcl.start.seconds * 100)];
+                    if (!trackNo || !mns || trackNo > mns.videoTracks.numTracks || populatedTracks(mns) < 2 || mcl.disabled || !multicamOn(seq, t, mcl)) continue;
+                    var acl = clipAt(mns.videoTracks[trackNo - 1], mcl.inPoint.seconds);
+                    if (acl && acl.projectItem) swaps.push({ s: mcl.start.seconds, e: mcl.end.seconds, off: mcl.disabled, item: acl.projectItem, inSec: acl.inPoint.seconds + (mcl.inPoint.seconds - acl.start.seconds) });
+                }
+                for (i = 0; i < swaps.length; i++) {
+                    var sw = swaps[i], old = null;
+                    for (c = 0; c < mtr.clips.numItems; c++) if (Math.abs(mtr.clips[c].start.seconds - sw.s) < EPS) old = mtr.clips[c];
+                    if (!old) continue;
+                    old.remove(false, false);
+                    sw.item.setInPoint(sw.inSec, 4);
+                    sw.item.setOutPoint(sw.inSec + (sw.e - sw.s), 4);
+                    var got = overwriteVideo(seq, t, sw.item, sw.s, sw.e);
+                    angleItems.push(sw.item);
+                    if (!got) { review.push(tc(sw.s) + "  Could not swap the multicam clip for " + sw.item.name + "; lay that shot out by hand."); continue; }
+                    if (Math.abs(got.end.seconds - sw.e) > EPS) got.end = time(sw.e);
+                    got.disabled = sw.off;
+                    nAngle++;
+                }
+            }
+            for (i = 0; i < angleItems.length; i++) { try { angleItems[i].clearInPoint(4); angleItems[i].clearOutPoint(4); } catch (eA) {} }
 
             // 2. Sort every clip into a role.
-            var all = [], T = seq.videoTracks.numTracks, t, c;
+            var all = [];
             for (t = 0; t < T; t++) {
                 var tr = seq.videoTracks[t];
                 for (c = 0; c < tr.clips.numItems; c++) {
@@ -1274,14 +1451,11 @@ $.bulwark.vert = {
                 var nst = nests[nid];
                 if (!nst) { review.push(tc(wc.s) + "  Could not build a vertical version of \"" + wsq.name + "\"; the wide shot is a centre crop."); continue; }
                 var inSec = wc.clip.inPoint.seconds + nst.offset, wasOff = wc.clip.disabled, wtrack = seq.videoTracks[wc.track];
-                var pi = nst.seq.projectItem, hadA = audioKeys(seq);
+                var pi = nst.seq.projectItem;
                 wc.clip.remove(false, false);
                 pi.setInPoint(inSec, 4);
                 pi.setOutPoint(inSec + (wc.e - wc.s), 4);
-                wtrack.overwriteClip(pi, time(wc.s));
-                removeNewAudio(seq, hadA);
-                var put = null;
-                for (c = 0; c < wtrack.clips.numItems; c++) if (Math.abs(wtrack.clips[c].start.seconds - wc.s) < EPS) put = wtrack.clips[c];
+                var put = overwriteVideo(seq, wc.track, pi, wc.s, wc.e);
                 if (!put) { review.push(tc(wc.s) + "  Could not place the vertical wide shot; add \"" + nst.seq.name + "\" by hand."); continue; }
                 if (Math.abs(put.end.seconds - wc.e) > EPS) put.end = time(wc.e);
                 put.disabled = wasOff;
@@ -1296,7 +1470,8 @@ $.bulwark.vert = {
 
             notes.push("Created \"" + seq.name + "\" (" + CFG.width + "x" + CFG.height + ").");
             notes.push(nFull + " camera clips scaled to fill.");
-            if (nMulticam) review.push(nMulticam + " multicam clip" + (nMulticam === 1 ? " was" : "s were") + " scaled to fill like a single camera. The panel cannot read which angle a multicam clip shows: if one shows a 2-box or media, lay that one out by hand (or name the multicam sequence 2-up, 3-up, 2-box or 3-box and it is treated as the wide shot).");
+            if (nAngle) notes.push(nAngle + " multicam clip" + (nAngle === 1 ? "" : "s") + " swapped for the camera or wide shot " + (nAngle === 1 ? "it shows." : "each one shows."));
+            if (nMulticam) review.push(nMulticam + " multicam clip" + (nMulticam === 1 ? " was" : "s were") + " scaled to fill like a single camera, because the panel could not tell which angle " + (nMulticam === 1 ? "it shows" : "they show") + ": if one shows a 2-box or media, lay that one out by hand (or name the multicam sequence 2-up, 3-up, 2-box or 3-box and it is treated as the wide shot).");
             if (nWide) notes.push(nWide + " wide shots now use \"" + (madeNests.length ? madeNests.join(", ") : usedNests.join(", ")) + "\"" + (madeNests.length ? " (new: check each person's framing in it once)." : "."));
             var usedNames = [];
             for (var un in used) usedNames.push((segs.length > 1 ? used[un] + " " : "") + nameOf(un));

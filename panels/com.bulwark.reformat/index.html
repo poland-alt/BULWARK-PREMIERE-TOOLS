@@ -517,8 +517,9 @@
       lastCams = cams; lastMedia = !!hasMedia;
       // 2 or 3 people in the stacked wide: a choice only when the wide nest has three cameras
       var n = cams.length === 2 ? 2 : (people === 2 ? 2 : 3);
-      // a nest with media in it: two people go above and below the media, in the 3-UP frame
-      if (hasMedia) n = 2;
+      // a nest with media in it: everyone is used. Two people go above and below the media (3-UP frame);
+      // three go one on top, media in the middle, two side by side below (PIP frame)
+      if (hasMedia) n = cams.length;
       peopleEl.innerHTML = '';
       if (cams.length > 2 && !hasMedia) [2, 3].forEach(function (k) {
         var el = document.createElement('span'); el.className = 'chip' + (k === n ? ' on' : '');
@@ -531,6 +532,10 @@
       });
       var slots = n === 2 ? ['Top', 'Bottom'] : ['Top', 'Middle', 'Bottom'];
       var sep = hasMedia ? ' · media · ' : ' · ';
+      function label(perm) {
+        if (hasMedia && n === 3) return 'Top ' + perm[0].name + ' · media · ' + perm[1].name + ' + ' + perm[2].name + ' below';
+        return perm.map(function (c, j) { return slots[j] + ' ' + c.name; }).join(sep);
+      }
       orderSel.innerHTML = '';
       function add(value, text) {
         var o = document.createElement('option'); o.value = value; o.textContent = text;
@@ -538,13 +543,11 @@
         orderSel.appendChild(o);
       }
       // "auto" stacks every camera, so it is only offered when everyone in the wide nest is used
-      if (n === cams.length) add('auto', hasMedia ? 'Auto: media in the middle, people as they are stacked' : 'Auto: left to right becomes top to bottom');
+      if (n === cams.length) add('auto', hasMedia ? (n === 3 ? 'Auto: one on top, media, two below, as they are stacked' : 'Auto: media in the middle, people as they are stacked') : 'Auto: left to right becomes top to bottom');
       // two people are always the cameras on the two lowest tracks (V1 and V2) of the wide nest
       var perms = arrangements(n === 2 ? cams.slice(0).sort(function (x, y) { return x.track - y.track; }).slice(0, 2) : cams, n);
       for (var i = 0; i < perms.length; i++) {
-        var val = [], txt = [];
-        for (var j = 0; j < perms[i].length; j++) { val.push(perms[i][j].track); txt.push(slots[j] + ' ' + perms[i][j].name); }
-        add(val.join(','), txt.join(sep));
+        add(perms[i].map(function (c) { return c.track; }).join(','), label(perms[i]));
       }
       if (orderSel.selectedIndex < 0) orderSel.selectedIndex = 0;
     }
@@ -588,14 +591,15 @@
       loadSections();
       csi.evalScript('$.bulwark.listCameras()', function (r) {
         var p = String(r || '').split('|'), cams = [];
-        var hasMedia = false;
-        if (p[0] === 'OK') for (var i = 2; i < p.length; i++) { var k = p[i].indexOf(':'); if (k > 0) { if (+p[i].slice(0, k) === 0) hasMedia = true; else cams.push({ track: +p[i].slice(0, k), name: p[i].slice(k + 1) }); } }
+        var hasMedia = false, someMedia = false;
+        if (p[0] === 'OK') for (var i = 2; i < p.length; i++) { var k = p[i].indexOf(':'); if (k > 0) { if (+p[i].slice(0, k) === 0) { if (p[i].slice(k + 1) === 'media') hasMedia = true; else someMedia = true; } else cams.push({ track: +p[i].slice(0, k), name: p[i].slice(k + 1) }); } }
         fillOrders(cams, hasMedia);
         // say what was read, so a refresh always shows a result
         var note = document.getElementById('camnote');
         if (p[0] !== 'OK') note.textContent = p.slice(1).join('|') || 'Premiere did not answer.';
         else if (cams.length < 2 && !hasMedia) note.textContent = 'Wide nest "' + p[1] + '" has ' + cams.length + ' camera' + (cams.length === 1 ? '' : 's') + '; a stacked wide needs 2 or 3.';
-        else note.textContent = 'Wide nest "' + p[1] + '": ' + cams.map(function (c) { return 'V' + c.track + ' ' + c.name; }).join(', ') + (hasMedia ? ', plus media (goes in the middle window)' : '') + '.';
+        else note.textContent = (p[1].indexOf(', ') > 0 ? 'Wide nests "' + p[1].split(', ').join('", "') : 'Wide nest "' + p[1]) + '": ' + cams.map(function (c) { return 'V' + c.track + ' ' + c.name; }).join(', ') + (hasMedia ? ', plus media (goes in the middle window)' : '') + '.'
+          + (someMedia ? ' Where a wide has media in it, the media takes the middle window' + (cams.length > 2 ? ': the first person goes on top and the other two side by side below.' : '.') : '');
       });
     }
     orderSel.addEventListener('change', function () { try { localStorage.setItem('bulwarkOrder', orderSel.value); } catch (e) {} });
@@ -628,7 +632,9 @@
     vertBtn.addEventListener('click', function () {
       if (!showSel.value) { if (!showSel.options.length) loadShows(); rout.className = 'err'; rout.textContent = 'Pick a show in the list first.'; return; }
       vertBtn.disabled = true; rout.className = ''; rout.textContent = 'Working…'; reviewEl.textContent = '';
-      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ')', function (r) {
+      readAngles(function (angles) {
+      rout.textContent = 'Working…';
+      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ',' + jsxStr(angles) + ')', function (r) {
         vertBtn.disabled = false;
         var p = String(r || '').split('|');
         if (p[0] !== 'OK') { rout.className = 'err'; rout.textContent = p.slice(1).join('|') || ('Premiere did not answer: ' + r); return; }
@@ -644,7 +650,56 @@
           reviewEl.textContent = all ? 'Check these:\n' + all : '';
         });
       });
+      });
     });
+    // ---- which camera each multicam clip shows: Premiere cannot say, so it is read off the picture ----
+    // Premiere exports one frame of the timeline per multicam clip and the same moment of each angle; the angle
+    // whose frame is the same picture is the one on screen. done("<clip start>=<track no>;...").
+    function readAngles(done) {
+      if (!(window.cep && cep.fs && cep.fs.readFile)) return done('');
+      rout.textContent = 'Reading which camera each multicam cut shows…';
+      csi.evalScript('$.bulwark.angleFrames()', function (r) {
+        var p = String(r || '').split('|'), rows = [], cache = {}, out = [];
+        if (p[0] === 'OK') for (var i = 1; i < p.length; i++) { var f = p[i].split('~'); if (f.length >= 3) rows.push(f); }
+        if (!rows.length) return done('');
+        var cv = document.createElement('canvas'); cv.width = 48; cv.height = 27;
+        var ctx = cv.getContext('2d', { willReadFrequently: true });   // read in software: the first read from a GPU canvas came back wrong
+        function pixels(path, cb) {          // the frame as 48x27 greys
+          if (cache[path]) return cb(cache[path]);
+          var res = cep.fs.readFile(path, cep.encoding.Base64);
+          if (res.err || !res.data) return cb(null);
+          var img = new Image();
+          img.onload = function () {
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 48, 27);   // frames can have see-through parts: never let the last one show through
+            ctx.drawImage(img, 0, 0, 48, 27);
+            var d = ctx.getImageData(0, 0, 48, 27).data, g = [];
+            for (var k = 0; k < d.length; k += 4) g.push(0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2]);
+            cache[path] = g; cb(g);
+          };
+          img.onerror = function () { cb(null); };
+          img.src = 'data:image/png;base64,' + res.data;
+        }
+        function gap(a, b) { var t = 0; for (var k = 0; k < a.length; k++) t += Math.abs(a[k] - b[k]); return t / a.length; }
+        (function next(i) {
+          if (i >= rows.length) return done(out.join(';'));
+          pixels(rows[i][1], function (tl) {
+            var cands = rows[i].slice(2), best = null, second = Infinity;
+            (function each(j) {
+              if (j >= cands.length || !tl) {
+                // the same picture, and clearly closer than any other angle
+                if (best && best.d < 12 && second - best.d > 10) out.push(rows[i][0] + '=' + best.track);
+                return next(i + 1);
+              }
+              var cut = cands[j].indexOf('>');
+              pixels(cands[j].slice(cut + 1), function (g) {
+                if (g) { var d = gap(tl, g); if (!best || d < best.d) { if (best) second = best.d; best = { d: d, track: cands[j].slice(0, cut) }; } else if (d < second) second = d; }
+                each(j + 1);
+              });
+            })(0);
+          });
+        })(0);
+      });
+    }
     // ---- centre people on their faces: Premiere exports frames, macOS finds the faces, Premiere moves the clips ----
     var centreBox = document.getElementById('centre'), centreBtn = document.getElementById('centrebtn'), cout = document.getElementById('cout');
     try { if (localStorage.getItem('bulwarkCentre') === 'off') centreBox.checked = false; } catch (e) {}
