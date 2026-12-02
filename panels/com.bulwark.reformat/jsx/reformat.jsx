@@ -1180,6 +1180,7 @@ $.bulwark.vert = {
             }
             w.clip.disabled = true;
             out.n++;
+            if (w.had) continue;       // already a stack (only its order changed): its frame is in place
             var topT = w.track, run = runs.length ? runs[runs.length - 1] : null;
             for (sk = 0; sk < sTracks.length; sk++) topT = Math.max(topT, sTracks[sk]);
             if (run && Math.abs(run.e - w.s) < EPS) { run.e = w.e; run.top = Math.max(run.top, topT); }
@@ -1236,7 +1237,10 @@ $.bulwark.vert = {
             for (t = 0; t < seq.videoTracks.numTracks; t++) {
                 var cl = seq.videoTracks[t].clips;
                 for (c = 0; c < cl.numItems; c++) {
-                    if (cl[c].disabled !== on && isWideClip(cl[c])) wides.push({ clip: cl[c], s: cl[c].start.seconds, e: cl[c].end.seconds, track: t, name: String(cl[c].name) });
+                    if (!isWideClip(cl[c])) continue;
+                    // stacking also takes the wide shots that are stacks already, so a new order can be applied to them
+                    var had = on && cl[c].disabled && !!stackUnder(seq, cl[c]);
+                    if (cl[c].disabled !== on || had) wides.push({ clip: cl[c], s: cl[c].start.seconds, e: cl[c].end.seconds, track: t, name: String(cl[c].name), had: had });
                 }
             }
             if (on) {

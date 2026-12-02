@@ -259,9 +259,11 @@
     <div id="cout" class="hint"></div>
     <div class="hint">Finds each person's face and slides their camera sideways so they sit in the middle of their window. One measurement per camera, so framing does not jump between cuts.</div>
     <hr>
-    <div style="display:flex;gap:6px;"><button id="stackon" class="secondary" style="flex:1;">Wide shots: stack solo cameras</button><button id="stackoff" class="secondary" style="flex:1;">Wide shots: use the wide</button></div>
+    <label>Stack order, top to bottom</label>
+    <select id="korder"></select>
+    <div style="display:flex;gap:6px;margin-top:6px;"><button id="stackon" class="secondary" style="flex:1;">Wide shots: stack solo cameras</button><button id="stackoff" class="secondary" style="flex:1;">Wide shots: use the wide</button></div>
     <div id="kout" class="hint"></div>
-    <div class="hint">Switches every wide shot in the open vertical sequence at once. Stacked: the solo cameras in the show's 3-UP frame, in the order picked under Wide shot (tick the stack option above to see the list). Use the wide: back to the wide camera. Nothing is deleted except the frame.</div>
+    <div class="hint">Switches every wide shot in the open vertical sequence at once. Stacked: the solo cameras in the show's 3-UP frame, in the order picked here; pick another order and press it again to reorder. Use the wide: back to the wide camera. Nothing is deleted except the frame.</div>
     <hr>
     <button id="blursel" class="secondary">Full screen + blurred background (selected image)</button>
     <div id="bout" class="hint"></div>
@@ -746,9 +748,28 @@
     });
     // ---- every wide shot of the open vertical sequence: stack of solo cameras <-> the wide camera ----
     var kout = document.getElementById('kout');
+    var kOrder = document.getElementById('korder');
+    function loadStackOrders() {       // the solo cameras of the open sequence, in every order
+      csi.evalScript('$.bulwark.listCameras(true)', function (r) {
+        var p = String(r || '').split('|'), cams = [], keep = kOrder.value || 'auto';
+        try { keep = localStorage.getItem('bulwarkSoloOrder') || keep; } catch (e) {}
+        if (p[0] === 'OK') for (var i = 2; i < p.length; i++) { var k = p[i].indexOf(':'); if (k > 0 && +p[i].slice(0, k) > 0) cams.push({ track: +p[i].slice(0, k), name: p[i].slice(k + 1) }); }
+        cams = cams.slice(0, 3);
+        kOrder.innerHTML = '';
+        function add(value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; if (value === keep) o.selected = true; kOrder.appendChild(o); }
+        if (cams.length < 2) { add('auto', 'No solo cameras in the open sequence'); kOrder.disabled = true; return; }
+        kOrder.disabled = false;
+        add('auto', 'Auto: ' + cams.map(function (c) { return c.name; }).join(' · ') + ' (track order)');
+        arrangements(cams, cams.length).forEach(function (perm) { add(perm.map(function (c) { return c.track; }).join(','), perm.map(function (c) { return c.name; }).join(' · ')); });
+        if (kOrder.selectedIndex < 0) kOrder.selectedIndex = 0;
+      });
+    }
+    kOrder.addEventListener('change', function () { try { localStorage.setItem('bulwarkSoloOrder', kOrder.value); } catch (e) {} });
+    document.getElementById('stackon').closest('details').addEventListener('toggle', loadStackOrders);
+    window.addEventListener('focus', loadStackOrders);
+    loadStackOrders();
     function switchWides(on) {
-      var order = 'auto';
-      try { order = (soloBox.checked && orderSel.value) || localStorage.getItem('bulwarkSoloOrder') || 'auto'; } catch (e) {}
+      var order = kOrder.value || 'auto';
       var btns = [document.getElementById('stackon'), document.getElementById('stackoff')];
       btns.forEach(function (b) { b.disabled = true; }); kout.style.color = ''; kout.textContent = 'Working…';
       csi.evalScript('$.bulwark.soloWides(' + jsxStr(showSel.value || localStorage.getItem('bulwarkShow') || '') + ',' + jsxStr(order) + ',' + (on ? 'true' : 'false') + ')', function (r) {
