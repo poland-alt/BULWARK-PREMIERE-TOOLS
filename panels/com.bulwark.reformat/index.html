@@ -249,6 +249,7 @@
       <label class="check"><input type="checkbox" id="centre" checked> Centre each person on their face (Mac)</label>
       <label class="check"><input type="checkbox" id="blur" checked> Full-screen images: add a blurred copy behind</label>
       <label class="check"><input type="checkbox" id="rebuild"> Build a new vertical wide even if one already exists</label>
+      <label class="check"><input type="checkbox" id="solo"> Wide shots: stack the solo cameras (3-up) instead of using the wide</label>
       <button id="refresh" class="secondary small">Refresh names from the open sequence</button>
       <div class="hint">Wide shots use the vertical version of the wide nest, which is built for you if it does not exist.</div>
     </div></details>
@@ -489,6 +490,9 @@
     layoutSel.addEventListener('change', function () { localStorage.setItem('bulwarkLayout', layoutSel.value); });
     var orderSel = document.getElementById('order'), rebuildBox = document.getElementById('rebuild');
     // cams: [{track: 1, name: "JVL"}, ...] from the open sequence's wide nest; falls back to V1/V2/V3
+    var soloBox = document.getElementById('solo');
+    try { soloBox.checked = localStorage.getItem('bulwarkSolo') === 'on'; } catch (e) {}
+    function orderKey() { return soloBox.checked ? 'bulwarkSoloOrder' : 'bulwarkOrder'; }
     var peopleEl = document.getElementById('people'), lastCams = null, lastMedia = false, people = 0;
     try { people = +localStorage.getItem('bulwarkPeople') || 0; } catch (e) {}
     // every ordered pick of n items from a
@@ -503,7 +507,7 @@
     }
     function fillOrders(cams, hasMedia) {
       var keep = orderSel.value || 'auto';
-      try { keep = localStorage.getItem('bulwarkOrder') || keep; } catch (e) {}
+      try { keep = localStorage.getItem(orderKey()) || keep; } catch (e) {}
       if (!cams || cams.length < 2) {
         var onlyMedia = !!(cams && cams.length === 1 && hasMedia);
         // no wide nest to stack in this sequence: nothing to choose, and no made-up names
@@ -525,7 +529,7 @@
         var el = document.createElement('span'); el.className = 'chip' + (k === n ? ' on' : '');
         el.textContent = k === 2 ? '2 people (2-up frame)' : '3 people (3-UP frame)';
         el.addEventListener('click', function () {
-          people = k; try { localStorage.setItem('bulwarkPeople', k); localStorage.removeItem('bulwarkOrder'); } catch (e) {}
+          people = k; try { localStorage.setItem('bulwarkPeople', k); localStorage.removeItem(orderKey()); } catch (e) {}
           orderSel.value = ''; fillOrders(lastCams, lastMedia);
         });
         peopleEl.appendChild(el);
@@ -543,7 +547,7 @@
         orderSel.appendChild(o);
       }
       // "auto" stacks every camera, so it is only offered when everyone in the wide nest is used
-      if (n === cams.length) add('auto', hasMedia ? (n === 3 ? 'Auto: one on top, media, two below, as they are stacked' : 'Auto: media in the middle, people as they are stacked') : 'Auto: left to right becomes top to bottom');
+      if (n === cams.length) add('auto', soloBox.checked ? 'Auto: lowest track on top, in track order' : hasMedia ? (n === 3 ? 'Auto: one on top, media, two below, as they are stacked' : 'Auto: media in the middle, people as they are stacked') : 'Auto: left to right becomes top to bottom');
       // two people are always the cameras on the two lowest tracks (V1 and V2) of the wide nest
       var perms = arrangements(n === 2 ? cams.slice(0).sort(function (x, y) { return x.track - y.track; }).slice(0, 2) : cams, n);
       for (var i = 0; i < perms.length; i++) {
@@ -589,7 +593,8 @@
     }
     function loadCameras() {
       loadSections();
-      csi.evalScript('$.bulwark.listCameras()', function (r) {
+      var soloMode = soloBox.checked;
+      csi.evalScript('$.bulwark.listCameras(' + (soloMode ? 'true' : 'false') + ')', function (r) {
         var p = String(r || '').split('|'), cams = [];
         var hasMedia = false, someMedia = false;
         if (p[0] === 'OK') for (var i = 2; i < p.length; i++) { var k = p[i].indexOf(':'); if (k > 0) { if (+p[i].slice(0, k) === 0) { if (p[i].slice(k + 1) === 'media') hasMedia = true; else someMedia = true; } else cams.push({ track: +p[i].slice(0, k), name: p[i].slice(k + 1) }); } }
@@ -597,12 +602,14 @@
         // say what was read, so a refresh always shows a result
         var note = document.getElementById('camnote');
         if (p[0] !== 'OK') note.textContent = p.slice(1).join('|') || 'Premiere did not answer.';
+        else if (soloMode) note.textContent = 'Solo cameras: ' + cams.map(function (c) { return 'V' + c.track + ' ' + c.name; }).join(', ') + '. Each wide shot' + (p[1] ? ' ("' + p[1].split(', ').join('", "') + '")' : '') + ' becomes a stack of them in the order picked above; the wide clip is switched off, not removed.';
         else if (cams.length < 2 && !hasMedia) note.textContent = 'Wide nest "' + p[1] + '" has ' + cams.length + ' camera' + (cams.length === 1 ? '' : 's') + '; a stacked wide needs 2 or 3.';
         else note.textContent = (p[1].indexOf(', ') > 0 ? 'Wide nests "' + p[1].split(', ').join('", "') : 'Wide nest "' + p[1]) + '": ' + cams.map(function (c) { return 'V' + c.track + ' ' + c.name; }).join(', ') + (hasMedia ? ', plus media (goes in the middle window)' : '') + '.'
           + (someMedia ? ' Where a wide has media in it, the media takes the middle window' + (cams.length > 2 ? ': the first person goes on top and the other two side by side below.' : '.') : '');
       });
     }
-    orderSel.addEventListener('change', function () { try { localStorage.setItem('bulwarkOrder', orderSel.value); } catch (e) {} });
+    orderSel.addEventListener('change', function () { try { localStorage.setItem(orderKey(), orderSel.value); } catch (e) {} });
+    soloBox.addEventListener('change', function () { try { localStorage.setItem('bulwarkSolo', soloBox.checked ? 'on' : 'off'); } catch (e) {} orderSel.value = ''; loadCameras(); });
     document.getElementById('refresh').addEventListener('click', function () { loadShows(); loadCameras(); });
     window.addEventListener('focus', loadCameras);
     function jsxStr(s) { return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }
@@ -634,7 +641,7 @@
       vertBtn.disabled = true; rout.className = ''; rout.textContent = 'Working…'; reviewEl.textContent = '';
       readAngles(function (angles) {
       rout.textContent = 'Working…';
-      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ',' + jsxStr(angles) + ')', function (r) {
+      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ',' + jsxStr(angles) + ',' + (soloBox.checked ? 'true' : 'false') + ')', function (r) {
         vertBtn.disabled = false;
         var p = String(r || '').split('|');
         if (p[0] !== 'OK') { rout.className = 'err'; rout.textContent = p.slice(1).join('|') || ('Premiere did not answer: ' + r); return; }
