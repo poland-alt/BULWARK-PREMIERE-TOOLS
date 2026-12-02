@@ -1121,6 +1121,170 @@ $.bulwark.vert = {
         } catch (err) { return "ERR|" + String(err) + (err && err.line ? " (line " + err.line + ")" : ""); }
     };
 
+    // ---- Wide shots as a stack of the solo cameras ------------------------------------------------------
+    // For a show whose wide shot is one real camera there is no nest to stack, so the wide shot is built from the
+    // solo cameras lying under it on the timeline: they are switched on and put in the rows of the 3-UP (or 2-up)
+    // frame, the wide clip is switched off (kept), and the frame goes on the first free track above.
+    // wides: [{ clip, s, e, track, name }]. order: timeline track numbers top to bottom ("1,3,2"), or "auto".
+    function stackSolos(seq, showBin, order, wides, review) {
+        var out = { n: 0, names: [] }, sTracks = [], sWant = /^\d+(,\d+)*$/.test(String(order)) ? String(order).split(",") : null, sk, t, c, i;
+        if (sWant) { for (sk = 0; sk < sWant.length; sk++) if (parseInt(sWant[sk], 10) <= seq.videoTracks.numTracks) sTracks.push(parseInt(sWant[sk], 10) - 1); }
+        else {
+            for (t = 0; t < seq.videoTracks.numTracks && sTracks.length < 3; t++) {
+                var stc = seq.videoTracks[t].clips;
+                for (c = 0; c < stc.numItems; c++) if (isSolo(seqFor(stc[c].projectItem))) { sTracks.push(t); break; }
+            }
+        }
+        if (sTracks.length > 3) sTracks.length = 3;
+        if (sTracks.length < 2) { review.push("Wide shots were left as they were: a stack of solo shots needs 2 or 3 solo camera nests on the timeline's tracks."); return out; }
+        var s3 = sTracks.length === 3, sRows = s3 ? CFG.rows3 : CFG.rows2, sRowH = s3 ? CFG.rowH3 : CFG.rowH2, runs = [];
+        app.enableQE();
+        var qSeq = qe.project.getActiveSequence();
+        // the solo clip on a track that plays right through s..e, cut to exactly that stretch if it is longer
+        function soloClip(tk, s, e) {
+            function find(exact) {
+                var cl = seq.videoTracks[tk].clips;
+                for (var z = 0; z < cl.numItems; z++) {
+                    if (exact ? (Math.abs(cl[z].start.seconds - s) < EPS && Math.abs(cl[z].end.seconds - e) < EPS) : (cl[z].start.seconds <= s + EPS && cl[z].end.seconds >= e - EPS)) return cl[z];
+                }
+                return null;
+            }
+            var hit = find(false);
+            if (!hit || !isSolo(seqFor(hit.projectItem))) return null;
+            try {
+                if (hit.end.seconds > e + EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, e));
+                if (hit.start.seconds < s - EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, s));
+            } catch (eRz) {}
+            return find(true);
+        }
+        wides.sort(function (a, b) { return a.s - b.s; });
+        for (i = 0; i < wides.length; i++) {
+            var w = wides[i], got = [];
+            for (sk = 0; sk < sTracks.length; sk++) { var sc = soloClip(sTracks[sk], w.s, w.e); if (sc) got.push(sc); }
+            if (got.length < sTracks.length) { review.push(tc(w.s) + "  " + w.name + ": not every solo camera has a clip under this wide shot, so it was left as the wide shot."); continue; }
+            for (sk = 0; sk < got.length; sk++) {
+                var sz = pixelSize(got[sk].projectItem) || [1920, 1080];
+                var k = Math.max(sRowH / sz[1], s3 ? CFG.stackScale3 / 100 * 1080 / sz[1] : 0), cr = Math.max(0, (sz[1] * k - sRowH) / 2 / (sz[1] * k) * 100);
+                // keep the person where face centring put them: read it off one of this camera's full-height clips
+                var nx = 0.5, fullK = seq.frameSizeVertical / sz[1], mates = seq.videoTracks[sTracks[sk]].clips, W = seq.frameSizeHorizontal;
+                for (c = 0; c < mates.numItems; c++) {
+                    if (!mates[c].projectItem || mates[c].projectItem.nodeId !== got[sk].projectItem.nodeId || Math.abs(getScale(mates[c]) - fullK * 100) > 0.5) continue;
+                    var mp = getPos(mates[c]);
+                    if (mp) { var half = sz[0] * k / 2; nx = clamp(W / 2 + (mp[0] * W - W / 2) * k / fullK, W - half, half) / W; break; }
+                }
+                got[sk].disabled = false;
+                setScale(got[sk], k * 100);
+                setPos(got[sk], [nx, sRows[sk]]);
+                setCrop(got[sk], 0, cr, 0, cr);
+                if (!out.n) out.names.push(String(got[sk].name));
+            }
+            w.clip.disabled = true;
+            out.n++;
+            var topT = w.track, run = runs.length ? runs[runs.length - 1] : null;
+            for (sk = 0; sk < sTracks.length; sk++) topT = Math.max(topT, sTracks[sk]);
+            if (run && Math.abs(run.e - w.s) < EPS) { run.e = w.e; run.top = Math.max(run.top, topT); }
+            else runs.push({ s: w.s, e: w.e, top: topT });
+        }
+        var sFrame = frameIn(showBin, s3 ? "3up" : "2up");
+        if (runs.length && !sFrame) review.push("\"" + showBin.name + "\" has no " + (s3 ? "3-UP" : "2-up") + " frame, so the stacked wide shots have no frame on them.");
+        for (i = 0; sFrame && i < runs.length; i++) {
+            var sft = firstFreeTrack(seq, runs[i].top + 1, runs[i].s, runs[i].e);
+            if (sft < 0) { try { var sn0 = seq.videoTracks.numTracks; qSeq.addTracks(1, sn0, 0, 0, 0, 0, 0); if (seq.videoTracks.numTracks > sn0) sft = sn0; } catch (eTr) {} }
+            if (sft < 0 || !placeStill(seq, sFrame, sft, runs[i].s, runs[i].e)) review.push(tc(runs[i].s) + "  Could not place " + sFrame.name + " over the stacked wide shot; add it on the top track.");
+        }
+        return out;
+    }
+    // A wide-shot clip in a vertical sequence: a wide nest (by name, or with several tracks in use), or the stacked
+    // vertical nest the panel built from one ("<wide> VERT").
+    function isWideClip(cl) {
+        var s = seqFor(cl.projectItem);
+        if (!s) return false;
+        if (s.frameSizeVertical > s.frameSizeHorizontal) return / VERT( \d+)?$/.test(s.name) && populatedTracks(s) > 1;
+        return populatedTracks(s) > 1 || wideShotName(s.name);
+    }
+    // The solo clips stacked under a switched-off wide clip (2 in the 2-up rows or 3 in the 3-UP rows), or null.
+    function stackUnder(seq, wide) {
+        var found = [], t, c;
+        for (t = 0; t < seq.videoTracks.numTracks; t++) {
+            var cl = seq.videoTracks[t].clips;
+            for (c = 0; c < cl.numItems; c++) {
+                if (cl[c].disabled || cl[c].start.seconds > wide.start.seconds + EPS || cl[c].end.seconds < wide.end.seconds - EPS) continue;
+                var ns = seqFor(cl[c].projectItem), m = motion(cl[c]), pl = prop(m, "Crop Left"), pr = prop(m, "Crop Right"), side = 0;
+                if (!isSolo(ns)) continue;
+                try { side = Math.max(pl ? Number(pl.getValue()) : 0, pr ? Number(pr.getValue()) : 0); } catch (e) {}
+                var pos = getPos(cl[c]);
+                if (pos && side < 0.5) found.push({ clip: cl[c], y: pos[1], track: t });
+            }
+        }
+        var rows = found.length === 3 ? CFG.rows3 : (found.length === 2 ? CFG.rows2 : null);
+        if (!rows) return null;
+        found.sort(function (a, b) { return a.y - b.y; });
+        for (c = 0; c < rows.length; c++) if (Math.abs(found[c].y - rows[c]) > 0.06) return null;
+        return found;
+    }
+    // Switches every wide shot of the open vertical sequence between the two looks.
+    // on true: each wide shot on screen becomes a stack of the solo cameras. on false: each stack goes back to the
+    // wide shot (solo clips back to full height and switched off, frame removed, wide clip switched on).
+    $.bulwark.soloWides = function (showBinName, order, on) {
+        var review = [];
+        try {
+            var seq = app.project.activeSequence;
+            if (!seq) return "ERR|No sequence is open.";
+            if (seq.frameSizeVertical <= seq.frameSizeHorizontal) return "ERR|Open the vertical (9x16) sequence first.";
+            var t, c, i, k, wides = [];
+            on = on === true || on === "true";
+            for (t = 0; t < seq.videoTracks.numTracks; t++) {
+                var cl = seq.videoTracks[t].clips;
+                for (c = 0; c < cl.numItems; c++) {
+                    if (cl[c].disabled !== on && isWideClip(cl[c])) wides.push({ clip: cl[c], s: cl[c].start.seconds, e: cl[c].end.seconds, track: t, name: String(cl[c].name) });
+                }
+            }
+            if (on) {
+                if (!wides.length) return "ERR|No wide shot is on screen in \"" + seq.name + "\", so there is nothing to stack.";
+                var found = locateFrames();
+                if (!found || !found.shows.length) return "ERR|" + noFrames();
+                var showBin = showBinNamed(found, showBinName);
+                if (!showBin) return "ERR|Pick the show on the Reframe tab first, so the right frame is used.";
+                var res = stackSolos(seq, showBin, order, wides, review);
+                if (!res.n) return "ERR|" + (review.join("\n") || "Nothing was changed.");
+                return "OK|" + res.n + " wide shot" + (res.n === 1 ? "" : "s") + " now a stack of the solo cameras (" + res.names.join(", ") + ", top to bottom). Centre people again if the framing needs it.|" + review.join("\n");
+            }
+            // back to the wide shot
+            var n = 0, done = [], H = seq.frameSizeVertical;
+            for (i = 0; i < wides.length; i++) {
+                var st = stackUnder(seq, wides[i].clip);
+                if (!st) continue;
+                for (k = 0; k < st.length; k++) {
+                    var sz = pixelSize(st[k].clip.projectItem) || [1920, 1080], x = 0.5, others = seq.videoTracks[st[k].track].clips, full = H / sz[1] * 100;
+                    // sit where this camera sits in its full-height shots (it may have been centred on the face)
+                    for (c = 0; c < others.numItems; c++) {
+                        if (others[c].projectItem && others[c].projectItem.nodeId === st[k].clip.projectItem.nodeId && Math.abs(getScale(others[c]) - full) < 0.5) { var op = getPos(others[c]); if (op) { x = op[0]; break; } }
+                    }
+                    setScale(st[k].clip, full); setPos(st[k].clip, [x, 0.5]); setCrop(st[k].clip, 0, 0, 0, 0);
+                    st[k].clip.disabled = true;
+                }
+                wides[i].clip.disabled = false;
+                done.push(wides[i]);
+                n++;
+            }
+            if (!n) return "ERR|No stacked wide shot was found in \"" + seq.name + "\".";
+            // the frames that sat over those stacks: a frame still is trimmed off or removed wherever a stack was undone
+            var nFr = 0;
+            for (t = 0; t < seq.videoTracks.numTracks; t++) {
+                var fl = seq.videoTracks[t].clips;
+                for (c = fl.numItems - 1; c >= 0; c--) {
+                    var f = fl[c];
+                    if (!f.projectItem || seqFor(f.projectItem) || !isFrameFile(f.projectItem)) continue;
+                    var cover = 0;
+                    for (i = 0; i < done.length; i++) cover += Math.max(0, Math.min(f.end.seconds, done[i].e) - Math.max(f.start.seconds, done[i].s));
+                    if (cover > (f.end.seconds - f.start.seconds) - 0.05) { try { f.remove(false, false); nFr++; } catch (eR) {} }
+                    else if (cover > 0.05) review.push(tc(f.start.seconds) + "  " + f.name + " also covers shots that are not wide shots, so it was left in place; trim it by hand.");
+                }
+            }
+            return "OK|" + n + " stacked wide shot" + (n === 1 ? "" : "s") + " put back to the wide camera" + (nFr ? "; " + nFr + " frame" + (nFr === 1 ? "" : "s") + " removed" : "") + ".|" + review.join("\n");
+        } catch (err) { return "ERR|" + String(err) + (err && err.line ? " (line " + err.line + ")" : ""); }
+    };
+
     // perSection: layouts for single media sections, "<section start sec>=<layout>;...", e.g. "15.35=pip;79.95=full".
     // angles: what each multicam clip shows, "<clip start sec>=<track no of its nest>;...", from the panel (see angleFrames).
     // solo: wide shots become a 3-up (or 2-up) of the solo cameras lying under them on the timeline, instead of a
@@ -1489,71 +1653,10 @@ $.bulwark.vert = {
             for (var nk in nests) if (nests[nk]) { try { nests[nk].seq.projectItem.clearInPoint(4); nests[nk].seq.projectItem.clearOutPoint(4); } catch (e3) {} }
             app.project.openSequence(seq.sequenceID);
 
-            // 9b. Wide shots as a stack of the solo cameras: under each wide clip the solo clips are switched on and
-            // put in the rows of the 3-UP (or 2-up) frame, the wide clip is switched off, and the frame goes on top.
-            var nSolo = 0, soloNames = [];
-            if (soloWides.length) {
-                var sTracks = [], sWant = /^\d+(,\d+)*$/.test(String(order)) ? String(order).split(",") : null, sk;
-                if (sWant) { for (sk = 0; sk < sWant.length; sk++) if (parseInt(sWant[sk], 10) <= seq.videoTracks.numTracks) sTracks.push(parseInt(sWant[sk], 10) - 1); }
-                else {
-                    for (t = 0; t < seq.videoTracks.numTracks && sTracks.length < 3; t++) {
-                        var stc = seq.videoTracks[t].clips;
-                        for (c = 0; c < stc.numItems; c++) if (isSolo(seqFor(stc[c].projectItem))) { sTracks.push(t); break; }
-                    }
-                }
-                if (sTracks.length > 3) sTracks.length = 3;
-                if (sTracks.length < 2) review.push("Wide shots were left as they were: a stack of solo shots needs 2 or 3 solo camera nests on the timeline's tracks.");
-                else {
-                    var s3 = sTracks.length === 3, sRows = s3 ? CFG.rows3 : CFG.rows2, sRowH = s3 ? CFG.rowH3 : CFG.rowH2, runs = [];
-                    app.enableQE();
-                    var qSeq = qe.project.getActiveSequence();
-                    // the solo clip on a track that plays right through s..e, cut to exactly that stretch if it is longer
-                    function soloClip(tk, s, e) {
-                        function find(exact) {
-                            var cl = seq.videoTracks[tk].clips;
-                            for (var z = 0; z < cl.numItems; z++) {
-                                if (exact ? (Math.abs(cl[z].start.seconds - s) < EPS && Math.abs(cl[z].end.seconds - e) < EPS) : (cl[z].start.seconds <= s + EPS && cl[z].end.seconds >= e - EPS)) return cl[z];
-                            }
-                            return null;
-                        }
-                        var hit = find(false);
-                        if (!hit || !isSolo(seqFor(hit.projectItem))) return null;
-                        try {
-                            if (hit.end.seconds > e + EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, e));
-                            if (hit.start.seconds < s - EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, s));
-                        } catch (eRz) {}
-                        return find(true);
-                    }
-                    soloWides.sort(function (a, b) { return a.s - b.s; });
-                    for (i = 0; i < soloWides.length; i++) {
-                        var sw9 = soloWides[i], got9 = [];
-                        for (sk = 0; sk < sTracks.length; sk++) { var sc9 = soloClip(sTracks[sk], sw9.s, sw9.e); if (sc9) got9.push(sc9); }
-                        if (got9.length < sTracks.length) { review.push(tc(sw9.s) + "  " + sw9.name + ": not every solo camera has a clip under this wide shot, so it was left as the wide shot."); nFull++; continue; }
-                        for (sk = 0; sk < got9.length; sk++) {
-                            var sz9 = pixelSize(got9[sk].projectItem) || [1920, 1080];
-                            var k9 = Math.max(sRowH / sz9[1], s3 ? CFG.stackScale3 / 100 * 1080 / sz9[1] : 0), cr9 = Math.max(0, (sz9[1] * k9 - sRowH) / 2 / (sz9[1] * k9) * 100);
-                            got9[sk].disabled = false;
-                            setScale(got9[sk], k9 * 100);
-                            setPos(got9[sk], [0.5, sRows[sk]]);
-                            setCrop(got9[sk], 0, cr9, 0, cr9);
-                            if (!nSolo) soloNames.push(String(got9[sk].name));
-                        }
-                        sw9.clip.disabled = true;
-                        nSolo++;
-                        var topT = sw9.track, run = runs.length ? runs[runs.length - 1] : null;
-                        for (sk = 0; sk < sTracks.length; sk++) topT = Math.max(topT, sTracks[sk]);
-                        if (run && Math.abs(run.e - sw9.s) < EPS) { run.e = sw9.e; run.top = Math.max(run.top, topT); }
-                        else runs.push({ s: sw9.s, e: sw9.e, top: topT });
-                    }
-                    var sFrame = frameIn(showBin, s3 ? "3up" : "2up");
-                    if (runs.length && !sFrame) review.push("\"" + showBin.name + "\" has no " + (s3 ? "3-UP" : "2-up") + " frame, so the stacked wide shots have no frame on them.");
-                    for (i = 0; sFrame && i < runs.length; i++) {
-                        var sft = firstFreeTrack(seq, runs[i].top + 1, runs[i].s, runs[i].e);
-                        if (sft < 0) { try { var sn0 = seq.videoTracks.numTracks; qSeq.addTracks(1, sn0, 0, 0, 0, 0, 0); if (seq.videoTracks.numTracks > sn0) sft = sn0; } catch (eTr) {} }
-                        if (sft < 0 || !placeStill(seq, sFrame, sft, runs[i].s, runs[i].e)) review.push(tc(runs[i].s) + "  Could not place " + sFrame.name + " over the stacked wide shot; add it on the top track.");
-                    }
-                }
-            }
+            // 9b. Wide shots as a stack of the solo cameras (see stackSolos).
+            var stacked = soloWides.length ? stackSolos(seq, showBin, order, soloWides, review) : { n: 0, names: [] };
+            var nSolo = stacked.n, soloNames = stacked.names;
+            nFull += soloWides.length - nSolo;
 
             // 10. Full-screen images (no background plate): sharp copy over a blurred copy that fills the frame.
             var nBlur = 0;

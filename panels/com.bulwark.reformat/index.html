@@ -259,6 +259,10 @@
     <div id="cout" class="hint"></div>
     <div class="hint">Finds each person's face and slides their camera sideways so they sit in the middle of their window. One measurement per camera, so framing does not jump between cuts.</div>
     <hr>
+    <div style="display:flex;gap:6px;"><button id="stackon" class="secondary" style="flex:1;">Wide shots: stack solo cameras</button><button id="stackoff" class="secondary" style="flex:1;">Wide shots: use the wide</button></div>
+    <div id="kout" class="hint"></div>
+    <div class="hint">Switches every wide shot in the open vertical sequence at once. Stacked: the solo cameras in the show's 3-UP frame, in the order picked under Wide shot (tick the stack option above to see the list). Use the wide: back to the wide camera. Nothing is deleted except the frame.</div>
+    <hr>
     <button id="blursel" class="secondary">Full screen + blurred background (selected image)</button>
     <div id="bout" class="hint"></div>
     <div class="hint">Select an image in any sequence and click. A sharp copy is fitted to the frame over a blurred copy that fills it. Click again to switch it back.</div>
@@ -740,6 +744,22 @@
         cout.textContent = text + (more ? '\nCheck: ' + more : '');
       });
     });
+    // ---- every wide shot of the open vertical sequence: stack of solo cameras <-> the wide camera ----
+    var kout = document.getElementById('kout');
+    function switchWides(on) {
+      var order = 'auto';
+      try { order = (soloBox.checked && orderSel.value) || localStorage.getItem('bulwarkSoloOrder') || 'auto'; } catch (e) {}
+      var btns = [document.getElementById('stackon'), document.getElementById('stackoff')];
+      btns.forEach(function (b) { b.disabled = true; }); kout.style.color = ''; kout.textContent = 'Working…';
+      csi.evalScript('$.bulwark.soloWides(' + jsxStr(showSel.value || localStorage.getItem('bulwarkShow') || '') + ',' + jsxStr(order) + ',' + (on ? 'true' : 'false') + ')', function (r) {
+        btns.forEach(function (b) { b.disabled = false; });
+        var p = String(r || '').split('|');
+        if (p[0] !== 'OK') { kout.style.color = '#ff7b7b'; kout.textContent = p.slice(1).join('|') || ('Premiere did not answer: ' + r); return; }
+        kout.style.color = '#7fd38a'; kout.textContent = p[1] + (p[2] ? '\nCheck: ' + p.slice(2).join('|') : '');
+      });
+    }
+    document.getElementById('stackon').addEventListener('click', function () { switchWides(true); });
+    document.getElementById('stackoff').addEventListener('click', function () { switchWides(false); });
     var blurBox = document.getElementById('blur'), blurBtn = document.getElementById('blursel'), bout = document.getElementById('bout');
     try { if (localStorage.getItem('bulwarkBlur') === 'off') blurBox.checked = false; } catch (e) {}
     blurBox.addEventListener('change', function () { try { localStorage.setItem('bulwarkBlur', blurBox.checked ? 'on' : 'off'); } catch (e) {} });

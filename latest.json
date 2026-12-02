@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.6.7",
-      "notes": "Reframe: new option to rebuild wide shots as a 3-up (or 2-up) stack of the solo cameras under them, for shows whose wide shot is one real camera. Pick the top-to-bottom order in the Wide shot list.",
+      "version": "2.6.8",
+      "notes": "Reframe: two new buttons under After a recut switch every wide shot of the open vertical sequence between a stack of the solo cameras and the wide camera.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "7f3c180dc97cc32e2100e4d0f5a2ffe57af868188dc39a5ea1500ad83b83dd1b",
+        "CSXS/manifest.xml": "a523b3d0318f0db6346c04beae8b82d31d36e2550446666981e8eb1114075254",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -112,9 +112,9 @@
         "bin/syncoffset.swift": "2c6ab160db3f135b84f47a1d375813a389546dda53fa29a2375033960a1e112b",
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
-        "index.html": "850001df7c21d97c96c7ec4a19c9c13175beba1a415d0b30491804829709f166",
+        "index.html": "2b13857517d74865e3761313a74bd39fe56d37937c3e50de7f401c59d626142b",
         "jsx/captions.jsx": "f0a7c19894850375c0c88f7661942e89224889fc47fca9b9c50e7a8107156ebd",
-        "jsx/reformat.jsx": "18814da8504fdf3be11283f66280c18c51b65b06993b4ead17c1eff1f8f2deff",
+        "jsx/reformat.jsx": "37a66ae7432182f0947d9ed1264e3100e52a4353e6358cbdcd7692783bb5555c",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
         "lib/app.js": "cca4070e0d676a9b1838fc49eba6bbb3b5643400ae0e45d03bd7ac8484890c77",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "O2WhkwzG1zDRIx8TZtKlGxfQxZ7B8viQ4e8XGoAv8JVIv7nIkPeMFzE4q8SOQji6L9O4Bd+tAPbf4UDxUBYW/Q=="
+      "sig": "Y+o80G7CsCOosV+AUiLxQ2Vas1hpRtPAnV6J0h0XDUZPpfKScEYqsbPM8WLKvfHuiryGaC+lkSn4/lL90Bmbbw=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "H2+GV3nuHbEvbo27mrNpn474RhFZ+2LH4rqTqLkiWo3nNN6KTjnUqvOIurCOgildaMCfobPULydYjDzaJSfxCQ=="
+      "sig": "KS0IoTJqt5mjlSLlwEDZjpBVWWVRq6pztYAYdQbNvNj0vxyj2vc8/X0s+ePXQQgOM5jyExpEQsoDjB8LupniEw=="
     }
   }
 }
