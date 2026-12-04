@@ -95,7 +95,43 @@ $.bulwark.vert = {
     }
     function squash(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
     // The frame of one kind ("2up", "3up", "pip") in a show's bin. Names are read loosely: "2-up", "2 up", "2up", "2_UP".
+    // A frame the editor picked by name in the panel wins over whatever the bins hold. $.bulwark._pick: { "2up": nodeId, ... }
+    function itemById(parent, id) {
+        for (var i = 0; i < parent.children.numItems; i++) {
+            var c = parent.children[i];
+            if (c.nodeId === id) return c;
+            if (c.type === ProjectItemType.BIN) { var h = itemById(c, id); if (h) return h; }
+        }
+        return null;
+    }
+    function pickedFrame(kind) {
+        var p = $.bulwark._pick;
+        return p && p[kind] ? itemById(app.project.rootItem, p[kind]) : null;
+    }
+    function isAFrame(item) { return !!item && (isFrameFile(item) || (function () { var p = $.bulwark._pick || {}; for (var k in p) if (p[k] === item.nodeId) return true; return false; })()); }
+    // "<2-up node id>", "<3-UP node id>", "<PIP node id>" ("" = find it automatically).
+    $.bulwark.pickFrames = function (a, b, c) { $.bulwark._pick = { "2up": String(a || ""), "3up": String(b || ""), "pip": String(c || "") }; return "OK"; };
+    // Every still image in the project, for the pick lists: "OK|<node id>~<name>~<bin path>|...", frame-like names first.
+    $.bulwark.listStills = function () {
+        try {
+            var out = [];
+            (function walk(parent, path) {
+                for (var i = 0; i < parent.children.numItems; i++) {
+                    var c = parent.children[i];
+                    if (c.type === ProjectItemType.BIN) { walk(c, path ? path + " / " + c.name : c.name); continue; }
+                    if (CFG.stillExt.test(String(c.name))) out.push({ id: c.nodeId, name: String(c.name).replace(/[|~]/g, " "), path: path.replace(/[|~]/g, " "), f: isFrameFile(c) ? 0 : 1 });
+                }
+            })(app.project.rootItem, "");
+            out.sort(function (x, y) { return (x.f - y.f) || (x.name < y.name ? -1 : (x.name > y.name ? 1 : 0)); });
+            var rows = [];
+            for (var k = 0; k < out.length && k < 400; k++) rows.push(out[k].id + "~" + out[k].name + "~" + out[k].path);
+            return "OK|" + rows.join("|");
+        } catch (err) { return "ERR|" + String(err); }
+    };
     function frameIn(showBin, kind) {
+        var pk = pickedFrame(kind);
+        if (pk) return pk;
+        if (!showBin) return null;
         if (kind === "pip") return childMatching(showBin, RE_PIP);
         if (kind === "2up") return childMatching(showBin, RE_2UP);
         return childMatching(showBin, /^9x16\s*3\s*[-_ ]?\s*up/i) || (function () {       // any other 3-up that is not the PIP frame
@@ -151,7 +187,13 @@ $.bulwark.vert = {
             g.shows.push(all[i].bin);
             if (!top || g.shows.length > top.shows.length) top = g;
         }
-        return top;
+        if (top) return top;
+        // frame files lying loose at the top of the project (no bins at all), or frames picked by name in the panel:
+        // the project itself stands in for the show
+        var root = app.project.rootItem, loose = 0, pk = $.bulwark._pick || {};
+        for (i = 0; i < root.children.numItems; i++) if (isFrameFile(root.children[i])) loose++;
+        if (loose || pk["2up"] || pk["3up"] || pk["pip"]) return { bin: root, shows: [root], how: loose ? "loose files" : "picked" };
+        return null;
     }
     // What was found, for checking a project: "OK|<how>|<frames bin>|<show>: <2-up> / <3-UP> / <PIP>|..."
     $.bulwark.findFrames = function (only) {
@@ -167,7 +209,7 @@ $.bulwark.vert = {
     // and that may not be the one holding the frames.
     function noFrames() {
         var proj = ""; try { proj = String(app.project.name).replace(/\.prproj$/i, ""); } catch (e) {}
-        return "No 9x16 frames were found in " + (proj ? "the project \"" + proj + "\"" : "this project") + ". The panel looks for a bin named \"" + CFG.framesBin + "\" with a bin per show inside it, or failing that for any bins holding frame files named like \"9x16 2-up TNL.png\", \"9x16 3-UP TNL.png\" or \"3-PERSON VERT PIP TNL.png\". Import the frames (BULWARK VIDEO ASSETS > 9x16 Assets), then press Refresh names." + (app.projects && app.projects.numProjects > 1 ? " More than one project is open: click into the one that holds the frames first." : "");
+        return "No 9x16 frames were found in " + (proj ? "the project \"" + proj + "\"" : "this project") + ". The panel looks for a bin named \"" + CFG.framesBin + "\" with a bin per show inside it, or failing that for any frame files named like \"9x16 2-up TNL.png\", \"9x16 3-UP TNL.png\" or \"3-PERSON VERT PIP TNL.png\". Import the frames (BULWARK VIDEO ASSETS > 9x16 Assets) and press Refresh names, or pick the frame files by name under Options." + (app.projects && app.projects.numProjects > 1 ? " More than one project is open: click into the one that holds the frames first." : "");
     }
     function showBinNamed(found, name) {
         var i, want = squash(name);
@@ -1195,6 +1237,104 @@ $.bulwark.vert = {
         }
         return out;
     }
+    // ---- A sequence that is already vertical (AutoPod social clips) is laid out where it is -----------------
+    // AutoPod cuts its social clips straight into a 1080x1920 sequence: one track per solo camera, switched on and
+    // off cut by cut, two or three on together for a group shot. Each stretch is laid out by how many are on:
+    // one fills the frame; two or three are stacked in the 2-up / 3-UP rows and get the frame if there is none yet.
+    // Stretches with media over the cameras (an image, a video, a background plate) are left as the editor made them.
+    function layVertical(seq, showBin, order, notes, review) {
+        var W = seq.frameSizeHorizontal, H = seq.frameSizeVertical, t, c, i, k, tracks = [], cuts = [], above = [];
+        var want = /^\d+(,\d+)*$/.test(String(order)) ? String(order).split(",") : null;
+        for (t = 0; t < seq.videoTracks.numTracks; t++) {
+            var cl = seq.videoTracks[t].clips, solo = false;
+            for (c = 0; c < cl.numItems; c++) {
+                var it = cl[c].projectItem, ns = seqFor(it);
+                if (isSolo(ns)) { solo = true; cuts.push(cl[c].start.seconds); cuts.push(cl[c].end.seconds); }
+                else if (!isGraphic(cl[c]) && !cl[c].disabled) above.push({ s: cl[c].start.seconds, e: cl[c].end.seconds, track: t, frame: !ns && isAFrame(it), wide: !!ns });
+            }
+            if (solo) tracks.push(t);
+        }
+        if (!tracks.length) return "ERR|\"" + seq.name + "\" is already vertical and has no solo camera nests on its tracks, so there is nothing to lay out. Open the 16x9 version instead.";
+        if (want) {
+            var ordered = [];
+            for (i = 0; i < want.length; i++) for (k = 0; k < tracks.length; k++) if (tracks[k] === parseInt(want[i], 10) - 1) ordered.push(tracks[k]);
+            for (k = 0; k < tracks.length; k++) { var inIt = false; for (i = 0; i < ordered.length; i++) if (ordered[i] === tracks[k]) inIt = true; if (!inIt) ordered.push(tracks[k]); }
+            tracks = ordered;
+        }
+        cuts.sort(function (a, b) { return a - b; });
+        app.enableQE();
+        var qSeq = qe.project.getActiveSequence(), nOne = 0, nStack = 0, nMedia = 0, nKept = 0, runs = [], wides = 0;
+        function near(a, b, tol) { return Math.abs(a - b) <= tol; }
+        // the solo clip of a track playing over a..b, cut down to exactly a..b when it runs on into another stretch
+        function piece(tk, a, b) {
+            function find(exact) {
+                var cl = seq.videoTracks[tk].clips;
+                for (var z = 0; z < cl.numItems; z++) {
+                    if (exact ? (Math.abs(cl[z].start.seconds - a) < EPS && Math.abs(cl[z].end.seconds - b) < EPS) : (cl[z].start.seconds <= a + EPS && cl[z].end.seconds >= b - EPS)) return cl[z];
+                }
+                return null;
+            }
+            var hit = find(false);
+            if (!hit || hit.disabled || !isSolo(seqFor(hit.projectItem))) return null;
+            try {
+                if (hit.end.seconds > b + EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, b));
+                if (hit.start.seconds < a - EPS) qSeq.getVideoTrackAt(tk).razor(tcAt(seq, a));
+            } catch (eRz) {}
+            return find(true);
+        }
+        for (i = 0; i + 1 < cuts.length; i++) {
+            var a = cuts[i], b = cuts[i + 1], mid = (a + b) / 2, on = [], media = false, framed = false, wideOn = false, top = 0;
+            if (b - a < EPS) continue;
+            for (k = 0; k < above.length; k++) {
+                if (above[k].s > mid || above[k].e < mid) continue;
+                if (above[k].frame) framed = true; else if (above[k].wide) wideOn = true; else media = true;
+            }
+            if (media) { nMedia++; continue; }
+            if (wideOn) { wides++; continue; }
+            for (k = 0; k < tracks.length; k++) {
+                var live = false, tcl = seq.videoTracks[tracks[k]].clips;
+                for (c = 0; c < tcl.numItems; c++) if (tcl[c].start.seconds <= mid && tcl[c].end.seconds >= mid && !tcl[c].disabled && isSolo(seqFor(tcl[c].projectItem))) live = true;
+                if (live) on.push(tracks[k]);
+            }
+            if (!on.length) continue;
+            if (on.length > 3) on.length = 3;
+            var n = on.length, rows = n === 1 ? [0.5] : (n === 2 ? CFG.rows2 : CFG.rows3), rowH = n === 1 ? H : (n === 2 ? CFG.rowH2 : CFG.rowH3), changed = false;
+            for (k = 0; k < n; k++) {
+                var pc = piece(on[k], a, b);
+                if (!pc) continue;
+                var sz = pixelSize(pc.projectItem) || [1920, 1080];
+                var sc = n === 1 ? H / sz[1] : Math.max(rowH / sz[1], n === 3 ? CFG.stackScale3 / 100 * 1080 / sz[1] : 0);
+                var cr = n === 1 ? 0 : Math.max(0, (sz[1] * sc - rowH) / 2 / (sz[1] * sc) * 100), pos = getPos(pc) || [0.5, 0.5];
+                top = Math.max(top, on[k]);
+                // already where it belongs (and maybe centred on the face since): leave it exactly as it is
+                if (near(getScale(pc), sc * 100, 0.5) && near(pos[1], rows[k], 0.005)) continue;
+                setScale(pc, sc * 100); setPos(pc, [0.5, rows[k]]); setCrop(pc, 0, cr, 0, cr);
+                changed = true;
+            }
+            if (changed) { if (n === 1) nOne++; else nStack++; } else nKept++;
+            if (n > 1 && !framed) {
+                var run = runs.length ? runs[runs.length - 1] : null;
+                if (run && run.n === n && Math.abs(run.e - a) < EPS) { run.e = b; run.top = Math.max(run.top, top); }
+                else runs.push({ s: a, e: b, top: top, n: n });
+            }
+        }
+        var nFr = 0, missing = {};
+        for (i = 0; i < runs.length; i++) {
+            var kind = runs[i].n === 3 ? "3up" : "2up", fr = frameIn(showBin, kind);
+            if (!fr) { missing[kind] = true; continue; }
+            var ft = firstFreeTrack(seq, runs[i].top + 1, runs[i].s, runs[i].e);
+            if (ft < 0) { try { var n0 = seq.videoTracks.numTracks; qSeq.addTracks(1, n0, 0, 0, 0, 0, 0); if (seq.videoTracks.numTracks > n0) ft = n0; } catch (eT) {} }
+            if (ft >= 0 && placeStill(seq, fr, ft, runs[i].s, runs[i].e)) nFr++;
+            else review.push(tc(runs[i].s) + "  Could not place " + fr.name + "; add it on the top track.");
+        }
+        for (var mk in missing) review.push("No " + (mk === "3up" ? "3-UP" : "2-up") + " frame was found, so the stacked shots have no frame. Pick the frame file by name under Options and run it again.");
+        notes.push("Laid out \"" + seq.name + "\" where it is (it is already vertical).");
+        notes.push(nOne + " single shot" + (nOne === 1 ? "" : "s") + " set to fill the frame, " + nStack + " group shot" + (nStack === 1 ? "" : "s") + " stacked" + (nFr ? ", " + nFr + " frame" + (nFr === 1 ? "" : "s") + " added" : "") + (nKept ? "; " + nKept + " already in place and left alone" : "") + ".");
+        if (nMedia) notes.push(nMedia + " stretch" + (nMedia === 1 ? "" : "es") + " with media over the cameras left as they were.");
+        if (wides) review.push(wides + " stretch" + (wides === 1 ? " has" : "es have") + " a wide-shot nest on screen; use \"Wide shots: stack solo cameras\" under After a recut for those.");
+        return "OK|" + notes.join("\n") + "|" + review.join("\n");
+    }
+
     // A wide-shot clip in a vertical sequence: a wide nest (by name, or with several tracks in use), or the stacked
     // vertical nest the panel built from one ("<wide> VERT").
     function isWideClip(cl) {
@@ -1293,7 +1433,8 @@ $.bulwark.vert = {
     // angles: what each multicam clip shows, "<clip start sec>=<track no of its nest>;...", from the panel (see angleFrames).
     // solo: wide shots become a 3-up (or 2-up) of the solo cameras lying under them on the timeline, instead of a
     // vertical copy of the wide nest; order then names timeline tracks, top to bottom.
-    $.bulwark.reformat = function (showBinName, layout, order, rebuild, blur, perSection, angles, solo) {
+    // stackOrder: for a sequence that is already vertical, the solo cameras top to bottom (timeline track numbers).
+    $.bulwark.reformat = function (showBinName, layout, order, rebuild, blur, perSection, angles, solo, stackOrder) {
         if (layout !== "mid3" && layout !== "pip" && layout !== "full") layout = "2up";
         function isStacked(l) { return l === "mid3" || l === "pip"; }
         function nameOf(l) { return l === "pip" ? "3-person PIP" : (l === "mid3" ? "3-UP with media in the middle" : (l === "full" ? "full screen over a blurred copy" : "2-up")); } // ExtendScript mis-parses chained ?: without brackets
@@ -1305,9 +1446,8 @@ $.bulwark.vert = {
             var src = app.project.activeSequence;
             if (!src) return "ERR|Open the 16x9 sequence you want to convert first.";
             var srcW = src.frameSizeHorizontal, srcH = src.frameSizeVertical;
-            if (srcH >= srcW) return "ERR|\"" + src.name + "\" is already vertical (" + srcW + "x" + srcH + "). Open the 16x9 version.";
-
             var found = locateFrames();
+            if (srcH >= srcW) return layVertical(src, found && found.shows.length ? (showBinNamed(found, showBinName) || found.shows[0]) : null, stackOrder || "auto", notes, review);
             if (!found || !found.shows.length) return "ERR|" + noFrames();
             var showBin = showBinNamed(found, showBinName);
             if (!showBin) return "ERR|Could not find the \"" + showBinName + "\" frames in \"" + found.bin.name + "\". Press Refresh names and pick the show again.";

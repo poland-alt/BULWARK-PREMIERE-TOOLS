@@ -249,9 +249,13 @@
       <label class="check"><input type="checkbox" id="centre" checked> Centre each person on their face (Mac)</label>
       <label class="check"><input type="checkbox" id="blur" checked> Full-screen images: add a blurred copy behind</label>
       <label class="check"><input type="checkbox" id="rebuild"> Build a new vertical wide even if one already exists</label>
-      <label class="check"><input type="checkbox" id="solo"> Wide shots: stack the solo cameras (3-up) instead of using the wide</label>
+      <label style="margin-top:8px;">Frame files (pick by name if the wrong one, or none, is found)</label>
+      <div class="hint" style="margin:0 0 2px;">2-up frame</div><select id="pick2up" class="pick"></select>
+      <div class="hint" style="margin:4px 0 2px;">3-UP frame</div><select id="pick3up" class="pick"></select>
+      <div class="hint" style="margin:4px 0 2px;">3-person PIP frame</div><select id="pickpip" class="pick"></select>
+      <label class="check" style="margin-top:8px;"><input type="checkbox" id="solo"> Wide shots: stack the solo cameras (3-up) instead of using the wide</label>
       <button id="refresh" class="secondary small">Refresh names from the open sequence</button>
-      <div class="hint">Wide shots use the vertical version of the wide nest, which is built for you if it does not exist.</div>
+      <div class="hint">Wide shots use the vertical version of the wide nest, which is built for you if it does not exist. A sequence that is already vertical (an AutoPod social clip) is laid out where it is: one camera on fills the frame, two or three on together are stacked and framed, in the Stack order set under After a recut.</div>
     </div></details>
   </div>
   <details class="card"><summary>After a recut</summary><div class="in">
@@ -616,7 +620,38 @@
     }
     orderSel.addEventListener('change', function () { try { localStorage.setItem(orderKey(), orderSel.value); } catch (e) {} });
     soloBox.addEventListener('change', function () { try { localStorage.setItem('bulwarkSolo', soloBox.checked ? 'on' : 'off'); } catch (e) {} orderSel.value = ''; loadCameras(); });
-    document.getElementById('refresh').addEventListener('click', function () { loadShows(); loadCameras(); });
+    // ---- frame files picked by name: every still in the project, "Find automatically" first ----
+    var PICKS = [['pick2up', 'bulwarkFrame2up'], ['pick3up', 'bulwarkFrame3up'], ['pickpip', 'bulwarkFramePip']];
+    function sendPicks(then) {
+      var ids = PICKS.map(function (pk) { return document.getElementById(pk[0]).value || ''; });
+      csi.evalScript('$.bulwark.pickFrames(' + ids.map(jsxStr).join(',') + ')', function () { if (then) then(); });
+    }
+    function loadPicks(then) {
+      csi.evalScript('$.bulwark.listStills()', function (r) {
+        var p = String(r || '').split('|'), stills = [];
+        if (p[0] === 'OK') for (var i = 1; i < p.length; i++) { var f = p[i].split('~'); if (f.length >= 2 && f[0]) stills.push({ id: f[0], name: f[1], path: f[2] || '' }); }
+        PICKS.forEach(function (pk) {
+          var sel = document.getElementById(pk[0]), keep = '';
+          try { keep = localStorage.getItem(pk[1]) || ''; } catch (e) {}   // remembered by file name, so it carries to the next project
+          sel.innerHTML = '';
+          var auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Find automatically'; sel.appendChild(auto);
+          stills.forEach(function (st) {
+            var o = document.createElement('option'); o.value = st.id; o.textContent = st.name + (st.path ? '  (' + st.path + ')' : ''); o.setAttribute('data-name', st.name);
+            if (keep && st.name === keep && !sel.value) o.selected = true;
+            sel.appendChild(o);
+          });
+        });
+        sendPicks(then);
+      });
+    }
+    PICKS.forEach(function (pk) {
+      document.getElementById(pk[0]).addEventListener('change', function () {
+        var o = this.options[this.selectedIndex];
+        try { localStorage.setItem(pk[1], (o && o.getAttribute('data-name')) || ''); } catch (e) {}
+        sendPicks(function () { loadShows(); });
+      });
+    });
+    document.getElementById('refresh').addEventListener('click', function () { loadPicks(function () { loadShows(); loadCameras(); }); });
     window.addEventListener('focus', loadCameras);
     function jsxStr(s) { return '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"'; }
     function styleHint() {
@@ -633,10 +668,11 @@
         vertBtn.disabled = false;
         for (var i = 1; i < p.length; i++) {
           if (!p[i]) continue;
-          var o = document.createElement('option'); o.value = p[i]; o.textContent = p[i].replace(/^9x16\s+/i, '');
+          var o = document.createElement('option'); o.value = p[i]; o.textContent = /\.prproj$/i.test(p[i]) ? 'Frame files in this project (no show bins)' : p[i].replace(/^9x16\s+/i, '');
           if (p[i] === keep) o.selected = true;
           showSel.appendChild(o);
         }
+        if (showSel.selectedIndex < 0 && showSel.options.length === 1) showSel.selectedIndex = 0;   // only one: nothing to pick
         styleHint();
       });
     }
@@ -647,7 +683,7 @@
       vertBtn.disabled = true; rout.className = ''; rout.textContent = 'Working…'; reviewEl.textContent = '';
       readAngles(function (angles) {
       rout.textContent = 'Working…';
-      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ',' + jsxStr(angles) + ',' + (soloBox.checked ? 'true' : 'false') + ')', function (r) {
+      csi.evalScript('$.bulwark.reformat(' + jsxStr(showSel.value) + ',' + jsxStr(layoutSel.value || '2up') + ',' + jsxStr(orderSel.value || 'auto') + ',' + (rebuildBox.checked ? 'true' : 'false') + ',' + (blurBox.checked ? 'true' : 'false') + ',' + jsxStr(sectionArg()) + ',' + jsxStr(angles) + ',' + (soloBox.checked ? 'true' : 'false') + ',' + jsxStr(document.getElementById('korder').value || 'auto') + ')', function (r) {
         vertBtn.disabled = false;
         var p = String(r || '').split('|');
         if (p[0] !== 'OK') { rout.className = 'err'; rout.textContent = p.slice(1).join('|') || ('Premiere did not answer: ' + r); return; }
@@ -793,7 +829,7 @@
         bout.style.color = '#7fd38a'; bout.textContent = p[1] + (p[2] ? '\nCheck: ' + p.slice(2).join('|') : '');
       });
     });
-    csi.evalScript('$.evalFile(' + jsxStr(csi.getSystemPath(SystemPath.EXTENSION) + '/jsx/reformat.jsx') + ')', function () { loadShows(); loadCameras(); });
+    csi.evalScript('$.evalFile(' + jsxStr(csi.getSystemPath(SystemPath.EXTENSION) + '/jsx/reformat.jsx') + ')', function () { loadPicks(function () { loadShows(); loadCameras(); }); });
 
   </script>
   <script src="lib/engine.js"></script>
