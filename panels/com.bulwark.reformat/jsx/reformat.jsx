@@ -161,17 +161,23 @@ $.bulwark.vert = {
             for (var i = 0; i < all.length; i++) if (all[i].parent.nodeId === bin.nodeId && (needFrames ? all[i].frames : all[i].bin.children.numItems)) out.push(all[i].bin);
             return out;
         }
-        var i, exact = findBin(app.project.rootItem, CFG.framesBin);
-        if (exact && !only) return { bin: exact, shows: subBins(exact, false), how: "name" };
-        // the same name but for capitals, spacing or punctuation ("9X16 FRAMES", "9x16 Frames " with a space after it,
-        // "9x16-Frames"): taken as the frames bin just as the exact name is, whatever its files are called
-        var want = squash(CFG.framesBin), same = null;
-        for (i = 0; only !== "files" && i < all.length; i++) {
+        // Every bin named "9x16 Frames", exactly or but for capitals, spacing or punctuation ("9X16 FRAMES",
+        // "9x16-Frames"). A project can hold more than one (an old copy of the assets beside the current one), so
+        // the shows of all of them are listed together; a show found twice is taken from the bin with more in it.
+        var i, j, want = squash(CFG.framesBin), named = null, seen = {};
+        for (i = 0; !only && i < all.length; i++) {
             if (squash(all[i].bin.name) !== want) continue;
             var subs = subBins(all[i].bin, false);
-            if (!same || subs.length > same.shows.length) same = { bin: all[i].bin, shows: subs, how: "name, loosely" };
+            if (!subs.length) continue;
+            if (!named) named = { bin: all[i].bin, shows: [], how: "name", most: 0 };
+            if (subs.length > named.most) { named.most = subs.length; named.bin = all[i].bin; }
+            for (j = 0; j < subs.length; j++) {
+                var key = squash(subs[j].name), at = seen[key];
+                if (at === undefined) { seen[key] = named.shows.length; named.shows.push(subs[j]); }
+                else if (subs[j].children.numItems > named.shows[at].children.numItems) named.shows[at] = subs[j];
+            }
         }
-        if (same && same.shows.length) return same;
+        if (named) return named;
         var best = null;
         for (i = 0; only !== "files" && i < all.length; i++) {
             var k = squash(all[i].bin.name);
