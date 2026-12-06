@@ -108,7 +108,25 @@ $.bulwark.vert = {
         var p = $.bulwark._pick;
         return p && p[kind] ? itemById(app.project.rootItem, p[kind]) : null;
     }
-    function isAFrame(item) { return !!item && (isFrameFile(item) || (function () { var p = $.bulwark._pick || {}; for (var k in p) if (p[k] === item.nodeId) return true; return false; })()); }
+    // The only still in a show's bin, when the bin holds exactly one ("PressPass Frame (1).png"): that show's 2-up frame.
+    function loneStill(bin) {
+        var one = null;
+        for (var i = 0; i < bin.children.numItems; i++) {
+            var c = bin.children[i];
+            if (c.type === ProjectItemType.BIN || !CFG.stillExt.test(String(c.name))) continue;
+            if (one) return null;
+            one = c;
+        }
+        return one;
+    }
+    // A still kept in a bin under "9x16 Frames" is a frame whatever it is called ("BREAKDOWN (1).png").
+    function namedFrame(item) {
+        if (item.type === ProjectItemType.BIN || !CFG.stillExt.test(String(item.name))) return false;
+        var parts = String(item.treePath || "").split(/[\\\/]/), want = squash(CFG.framesBin);
+        for (var i = 0; i < parts.length - 1; i++) if (squash(parts[i]) === want) return true;
+        return false;
+    }
+    function isAFrame(item) { return !!item && (isFrameFile(item) || namedFrame(item) || (function () { var p = $.bulwark._pick || {}; for (var k in p) if (p[k] === item.nodeId) return true; return false; })()); }
     // "<2-up node id>", "<3-UP node id>", "<PIP node id>" ("" = find it automatically).
     $.bulwark.pickFrames = function (a, b, c) { $.bulwark._pick = { "2up": String(a || ""), "3up": String(b || ""), "pip": String(c || "") }; return "OK"; };
     // Every still image in the project, for the pick lists: "OK|<node id>~<name>~<bin path>|...", frame-like names first.
@@ -133,7 +151,7 @@ $.bulwark.vert = {
         if (pk) return pk;
         if (!showBin) return null;
         if (kind === "pip") return childMatching(showBin, RE_PIP);
-        if (kind === "2up") return childMatching(showBin, RE_2UP);
+        if (kind === "2up") return childMatching(showBin, RE_2UP) || loneStill(showBin);    // a show with a single frame file: that is its 2-up
         return childMatching(showBin, /^9x16\s*3\s*[-_ ]?\s*up/i) || (function () {       // any other 3-up that is not the PIP frame
             for (var i = 0; i < showBin.children.numItems; i++) { var c = showBin.children[i]; if (c.type !== ProjectItemType.BIN && RE_3UP.test(c.name) && !RE_PIP.test(c.name)) return c; }
             return null;
@@ -1424,7 +1442,7 @@ $.bulwark.vert = {
                 var fl = seq.videoTracks[t].clips;
                 for (c = fl.numItems - 1; c >= 0; c--) {
                     var f = fl[c];
-                    if (!f.projectItem || seqFor(f.projectItem) || !isFrameFile(f.projectItem)) continue;
+                    if (!f.projectItem || seqFor(f.projectItem) || !isAFrame(f.projectItem)) continue;
                     var cover = 0;
                     for (i = 0; i < done.length; i++) cover += Math.max(0, Math.min(f.end.seconds, done[i].e) - Math.max(f.start.seconds, done[i].s));
                     if (cover > (f.end.seconds - f.start.seconds) - 0.05) { try { f.remove(false, false); nFr++; } catch (eR) {} }
