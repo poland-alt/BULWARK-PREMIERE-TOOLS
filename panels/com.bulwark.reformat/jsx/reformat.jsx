@@ -538,14 +538,68 @@ $.bulwark.vert = {
     }
     // What a clip shows of the frame it sits in: its box in pixels (after Motion crops, clipped to the frame),
     // and u = where the middle of that box falls across the clip's own picture (0.5 = its centre).
+    // A Transform effect on a clip (some split-screen nests place each person with one instead of with Motion).
+    // It works inside the clip's own frame, before Motion: { comp, x, y (where the middle of the picture goes, 0-1
+    // of that frame), s (scale, 1 = none) }, or null.
+    function transformOf(clip) {
+        try {
+            for (var i = 0; i < clip.components.numItems; i++) {
+                var c = clip.components[i];
+                if (c.matchName !== "AE.ADBE Geometry") continue;
+                var pos = prop(c, "Position").getValue(), an = [0.5, 0.5], sh = prop(c, "Scale Height"), k = sh ? Number(sh.getValue()) / 100 : 1;
+                try { an = prop(c, "Anchor Point").getValue(); } catch (e0) {}
+                return { comp: c, x: Number(pos[0]) + (0.5 - Number(an[0])) * k, y: Number(pos[1]) + (0.5 - Number(an[1])) * k, s: k };
+            }
+        } catch (e) {}
+        return null;
+    }
+    // Puts a Transform effect back to doing nothing, so that Motion alone places the clip.
+    function clearTransform(clip) {
+        var tf = transformOf(clip);
+        if (!tf) return;
+        try {
+            var a = prop(tf.comp, "Anchor Point"), p = prop(tf.comp, "Position"), h = prop(tf.comp, "Scale Height"), w = prop(tf.comp, "Scale Width");
+            if (a) a.setValue([0.5, 0.5], true);
+            if (p) p.setValue([0.5, 0.5], true);
+            if (h) h.setValue(100, true);
+            if (w) w.setValue(100, true);
+        } catch (e) {}
+    }
     function visRect(cl, W, H) {
         var sz = pixelSize(cl.projectItem) || [1920, 1080], m = motion(cl), k = getScale(cl) / 100, pos = [0.5, 0.5];
         try { pos = prop(m, "Position").getValue(); } catch (e) {}
         function crop(n) { var q = prop(m, n), v = 0; try { v = q ? Number(q.getValue()) : 0; } catch (e1) {} return v / 100; }
+        var tf = transformOf(cl) || { x: 0.5, y: 0.5, s: 1 };
         var w = sz[0] * k, h = sz[1] * k, left = pos[0] * W - w / 2, top = pos[1] * H - h / 2;
-        var x0 = Math.max(0, left + crop("Crop Left") * w), x1 = Math.min(W, left + w - crop("Crop Right") * w);
-        var y0 = Math.max(0, top + crop("Crop Top") * h), y1 = Math.min(H, top + h - crop("Crop Bottom") * h);
-        return { x: pos[0], y: pos[1], area: Math.max(0, x1 - x0) * Math.max(0, y1 - y0), u: w > 0 ? ((x0 + x1) / 2 - left) / w : 0.5 };
+        // the picture inside the clip's frame (moved and shrunk by a Transform effect, cut off at the frame's edges), then Motion's crops
+        var fx0 = Math.max(0, tf.x - tf.s / 2, crop("Crop Left")), fx1 = Math.min(1, tf.x + tf.s / 2, 1 - crop("Crop Right"));
+        var fy0 = Math.max(0, tf.y - tf.s / 2, crop("Crop Top")), fy1 = Math.min(1, tf.y + tf.s / 2, 1 - crop("Crop Bottom"));
+        var x0 = Math.max(0, left + fx0 * w), x1 = Math.min(W, left + fx1 * w), y0 = Math.max(0, top + fy0 * h), y1 = Math.min(H, top + fy1 * h);
+        var cx = left + tf.x * w, cy = top + tf.y * h;          // where the middle of the picture lands in the sequence
+        return { x: cx / W, y: cy / H, k: k * tf.s, x0: x0, x1: x1, y0: y0, y1: y1, area: Math.max(0, x1 - x0) * Math.max(0, y1 - y0), u: w > 0 ? 0.5 + ((x0 + x1) / 2 - cx) / (w * tf.s) : 0.5 };
+    }
+    // How much of each camera can be seen once the cameras on the tracks above are laid over it (cams[i].seen, in
+    // pixels). Split-screen nests are often built in layers: the bottom camera is the whole frame, and each one above
+    // is cropped to cover the part to its right.
+    function seenAreas(cams) {
+        for (var i = 0; i < cams.length; i++) {
+            var a = { x0: cams[i].x0, x1: cams[i].x1, y0: cams[i].y0, y1: cams[i].y1 };
+            for (var j = 0; j < cams.length; j++) {
+                var b = cams[j];
+                if (b.track <= cams[i].track || a.x1 <= a.x0 || a.y1 <= a.y0) continue;
+                var ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+                if (ox <= 0 || oy <= 0) continue;
+                if (oy >= (a.y1 - a.y0) * 0.6) {                                  // covered across its height: lose a side
+                    if (b.x0 <= a.x0 && b.x1 >= a.x1) a.x1 = a.x0;
+                    else if (b.x0 > a.x0 && b.x1 >= a.x1) a.x1 = b.x0;
+                    else if (b.x1 < a.x1 && b.x0 <= a.x0) a.x0 = b.x1;
+                } else if (ox >= (a.x1 - a.x0) * 0.6) {                           // covered across its width: lose top or bottom
+                    if (b.y0 > a.y0 && b.y1 >= a.y1) a.y1 = b.y0;
+                    else if (b.y1 < a.y1 && b.y0 <= a.y0) a.y0 = b.y1;
+                }
+            }
+            cams[i].seen = Math.max(0, a.x1 - a.x0) * Math.max(0, a.y1 - a.y0);
+        }
     }
     // Sorts what is inside a wide nest: the people (one per camera track), the media (if the nest has media in it,
     // as in a "react" frame: people small, media big), and everything else (frames, dividers, switched-off clips).
@@ -566,14 +620,16 @@ $.bulwark.vert = {
                 if (!first) first = cl;
                 end = Math.max(end, cl.end.seconds);
             }
-            if (first) { var v = visRect(first, W, H); cams.push({ track: t, x: v.x, y: v.y, area: v.area, u: v.u, name: String(first.name), item: first.projectItem }); }
+            if (first) { var v = visRect(first, W, H); cams.push({ track: t, x: v.x, y: v.y, area: v.area, u: v.u, x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1, name: String(first.name), item: first.projectItem }); }
         }
         var media = null;
         for (i = 0; i < cams.length && !media; i++) if (isMediaName(cams[i].name)) media = cams[i];
         if (!media && cams.length > 2) {
             // no telling name: media is the picture that is clearly bigger than every camera
-            var bySize = cams.slice(0).sort(function (p, q) { return q.area - p.area; });
-            if (bySize[0].area > bySize[1].area * 1.4) media = bySize[0];
+            // (measured by what can be seen of it, so the bottom layer of a layered split screen is not taken for media)
+            seenAreas(cams);
+            var bySize = cams.slice(0).sort(function (p, q) { return q.seen - p.seen; });
+            if (bySize[0].seen > bySize[1].seen * 1.4) media = bySize[0];
         }
         if (media) { var ppl = []; for (i = 0; i < cams.length; i++) if (cams[i] !== media) ppl.push(cams[i]); cams = ppl; }
         // media that covers the whole frame is laid over the people, not shown beside them: it has no window in the layout
@@ -612,7 +668,7 @@ $.bulwark.vert = {
                 if (role && orig && !orig.disabled) ok = (role === "media" && media.still) ? CFG.stillExt.test(String(orig.name)) : isCameraClip(orig);
                 if (!ok) { junk.push(nc[c]); continue; }
                 if (!keep[t]) keep[t] = [];
-                keep[t].push({ clip: nc[c], at: nc[c].start.seconds, v: visRect(orig, wideW, wideH), k16: getScale(orig) / 100 });
+                keep[t].push({ clip: nc[c], at: nc[c].start.seconds, v: visRect(orig, wideW, wideH) });
             }
         }
         if (media && media.full) {
@@ -674,7 +730,8 @@ $.bulwark.vert = {
             top = Math.max(top, cams[k].track);
             for (c = 0; c < trk.length; c++) {
                 var cl2 = trk[c].clip, sz = pixelSize(cl2.projectItem) || [1920, 1080];
-                var px = trk[c].v.x, old16 = trk[c].k16;
+                var px = trk[c].v.x, old16 = trk[c].v.k;
+                clearTransform(cl2);          // the person is placed with Motion from here on
                 var sc = Math.max(rowH / sz[1], three ? CFG.stackScale3 / 100 * 1080 / sz[1] : 0);
                 // where this person sits in the camera's own frame (0.5 = centre): in a nest with media each camera is a
                 // small window, so it is the middle of what shows; in a plain wide it is the middle of the person's column
@@ -704,6 +761,7 @@ $.bulwark.vert = {
             top = Math.max(top, media.track);
             for (c = 0; c < mtr.length; c++) {
                 var mc = mtr[c].clip, ms = pixelSize(mc.projectItem);
+                clearTransform(mc);
                 if (!ms) { review.push("\"" + nest.name + "\": could not read the size of " + mc.name + ", check its scale."); ms = [1920, 1080]; }
                 var ratio = ms[0] / ms[1], msc;
                 if (three && ratio > 1.6 && ratio < 1.95) {
