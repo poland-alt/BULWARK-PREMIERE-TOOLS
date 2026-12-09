@@ -331,6 +331,7 @@ $.bulwark.setOutline = function (width, scope) {
             for (i = 0; i < app.project.sequences.numSequences; i++) if (!before[app.project.sequences[i].sequenceID]) seq = app.project.sequences[i];
             if (!seq) return "ERR|Premiere did not duplicate the sequence.";
             seq.name = name;
+            if ($.bulwark.matchRate) $.bulwark.matchRate(seq);      // the clip runs at the frame rate of its footage
             app.project.openSequence(seq.sequenceID);
             app.enableQE();
             var q = qe.project.getActiveSequence();

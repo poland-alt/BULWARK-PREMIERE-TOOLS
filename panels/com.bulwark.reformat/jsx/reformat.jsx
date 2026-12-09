@@ -341,6 +341,48 @@ $.bulwark.vert = {
         return !s || s.frameSizeHorizontal >= s.frameSizeVertical;
     }
 
+    // The frame rate of the footage a sequence is cut from: the rate that most of its video (by time on the
+    // timeline) was shot at, looking inside nests. Stills and graphics do not count. 0 if it cannot be told.
+    function footageRate(seq) {
+        var byRate = {}, fileRate = {}, seen = {};
+        (function walk(sq, depth, weight) {
+            if (seen[sq.sequenceID] || depth > 4) return;
+            seen[sq.sequenceID] = true;
+            for (var t = 0; t < sq.videoTracks.numTracks; t++) {
+                var cl = sq.videoTracks[t].clips;
+                for (var c = 0; c < cl.numItems; c++) {
+                    var it = cl[c].projectItem;
+                    if (!it || cl[c].disabled || CFG.stillExt.test(String(cl[c].name))) continue;
+                    var inner = seqFor(it), dur = (cl[c].end.seconds - cl[c].start.seconds) * weight;
+                    if (inner) { walk(inner, depth + 1, weight); continue; }
+                    var r = fileRate[it.nodeId];
+                    if (r === undefined) { r = 0; try { r = Number(it.getFootageInterpretation().frameRate) || 0; } catch (e) {} fileRate[it.nodeId] = r; }
+                    if (r < 10 || r > 121) continue;
+                    var key = String(Math.round(r * 100) / 100);
+                    byRate[key] = (byRate[key] || 0) + dur;
+                }
+            }
+        })(seq, 0, 1);
+        var best = 0, bestDur = 0;
+        for (var k in byRate) if (byRate[k] > bestDur) { bestDur = byRate[k]; best = Number(k); }
+        return best;
+    }
+    // Sets a sequence to the frame rate of its footage (a 23.976 sequence holding 30 fps cameras drops frames).
+    // Cuts move to the nearest frame of the new rate, under half a frame. Returns a line for the report, or "".
+    $.bulwark.matchRate = function (seq) {
+        try {
+            var TICKS = 254016000000, now = TICKS / Number(seq.timebase), want = footageRate(seq);
+            if (!want || Math.abs(now - want) < 0.01) return "";
+            var whole = Math.round(want), ntsc = Math.abs(want - whole / 1.001) < 0.01;
+            var st = seq.getSettings(), fr = new Time();
+            fr.ticks = String(ntsc ? TICKS * 1001 / (whole * 1000) : Math.round(TICKS / want));
+            st.videoFrameRate = fr;
+            seq.setSettings(st);
+            function show(f) { return String(Math.round(f * 1000) / 1000); }
+            if (Math.abs(TICKS / Number(seq.timebase) - want) > 0.01) return "";
+            return "\"" + seq.name + "\" set to " + show(want) + " fps to match its footage (was " + show(now) + ").";
+        } catch (e) { return ""; }
+    };
     function newSequenceFromClone(src, name) {
         var before = {}, i;
         for (i = 0; i < app.project.sequences.numSequences; i++) before[app.project.sequences[i].sequenceID] = true;
@@ -787,6 +829,7 @@ $.bulwark.vert = {
             var ft = firstFreeTrack(nest, top + 1, 0, end);
             if (ft < 0 || !placeStill(nest, frame, ft, 0, end)) review.push("Could not place " + frame.name + " in \"" + nest.name + "\"; add it on the top track.");
         }
+        $.bulwark.matchRate(nest);
         return { seq: nest, offset: 0, made: true, media: !!media };
     }
 
@@ -1888,7 +1931,10 @@ $.bulwark.vert = {
             var nBlur = 0;
             for (i = 0; i < fullStills.length; i++) if (blurBehind(seq, fullStills[i], review)) nBlur++;
 
+            // last of all (the steps above pair clips of the copy with the original by their times): the frame rate of the footage
+            var rateNote = $.bulwark.matchRate(seq);
             notes.push("Created \"" + seq.name + "\" (" + CFG.width + "x" + CFG.height + ").");
+            if (rateNote) notes.push(rateNote);
             notes.push(nFull + " camera clips scaled to fill.");
             if (nSolo) notes.push(nSolo + " wide shot" + (nSolo === 1 ? "" : "s") + " rebuilt as a stack of the solo cameras (" + soloNames.join(", ") + ", top to bottom); the wide clip is still there, switched off.");
             if (nAngle) notes.push(nAngle + " multicam clip" + (nAngle === 1 ? "" : "s") + " swapped for the camera or wide shot " + (nAngle === 1 ? "it shows." : "each one shows."));

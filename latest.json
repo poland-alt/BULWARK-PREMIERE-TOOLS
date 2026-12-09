@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.7.3",
-      "notes": "Reframe: wide shots built as a layered split screen (each person placed with a Transform effect and cropped over the one below, as in the Trio template) now become a proper 3-up. Before, one person was dropped and the rest were stacked as a 2-up with a black gap.",
+      "version": "2.7.4",
+      "notes": "New clips (Clips tab) and vertical versions (Reframe) are now set to the frame rate of their footage, so 30 fps cameras are no longer cut in a 23.976 sequence. The report says when a rate was changed.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "ce789b157200967c2963c0075d3c4e0446629d3e4d3d75adac5d2ecd1739f2b7",
+        "CSXS/manifest.xml": "c1a493ff539ca69ba4587ef1fbabbcd89cdcc27f8297f622fcb924d771cf8d3f",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -113,8 +113,8 @@
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
         "index.html": "95cbae8142721190b797629e65028f37b8cd82cc88fee65e424fb0e2f1001e75",
-        "jsx/captions.jsx": "f0a7c19894850375c0c88f7661942e89224889fc47fca9b9c50e7a8107156ebd",
-        "jsx/reformat.jsx": "ac6f995c5067c81875dddb6eb84c6fcda8404637d302ffa8e1114ce53696142d",
+        "jsx/captions.jsx": "2825799f75b4ab66944309e4dba95c85b6834f10c93c2576222cb76df997a3eb",
+        "jsx/reformat.jsx": "c61b879d8c43e370d438ad1c53b17e5b1029716f0cd927a61968b1be5364f94c",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
         "lib/app.js": "cca4070e0d676a9b1838fc49eba6bbb3b5643400ae0e45d03bd7ac8484890c77",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "vuh70djNDmyUjiv0P7LKBWrPMpaHgfJF2B48ObfJAVP0lh/noD/FJjYml6r/Qqok1GRWFuluxyFO4DOYHD8roQ=="
+      "sig": "+Ql+9o3lbsH3gQQ8HqsalMi60suOJMiykkg/NR5iIuf26AuXwAFs8j7nY2snYlgM/wcSpVGg/Xk8X2wFKelPcA=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "wYc7th4u/kpcQiv8/azVDQPb9u6mPKm9sDyWnkt55Cgz3RntRfr3LeZqYb4xY6ulEy6/9SufkkEw9waZoNcZJg=="
+      "sig": "/PE/F3fQN+ujBfs93jDTzC4mgAHrxAZ6NW3Q1GL//fxwmaC9m7AzXZ1EWg9vVYaQKAOy7W5grmAQKsmGXhlgeA=="
     }
   }
 }
