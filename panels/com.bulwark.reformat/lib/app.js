@@ -694,16 +694,31 @@
     ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
     ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
   }
+  function headLinesTyped(upper) {
+    var out = [];
+    $('thead').value.split('\n').forEach(function (ln) { ln = ln.replace(/\s+/g, ' ').replace(/^ | $/g, ''); if (ln) out.push(upper ? ln.toUpperCase() : ln); });
+    return out;
+  }
+  // the headline box grows with its lines; the Title lines buttons are dimmed while the lines are typed by hand
+  function fitHeadBox() {
+    var el = $('thead'); el.style.height = 'auto'; el.style.height = Math.max(28, el.scrollHeight + 2) + 'px';
+    $('tlines').className = 'chips' + (headLinesTyped(false).length > 1 ? ' off' : '');
+  }
   function drawHeadline(ctx, t, W) {
-    var H = t.headline || {}, text = $('thead').value.replace(/\s+/g, ' ').replace(/^ | $/g, '');
-    if (H.uppercase !== false) text = text.toUpperCase();
+    // each line typed in the headline box (Return starts a new one) is a line of the title, exactly as typed;
+    // a headline typed as one line is broken by the Title lines buttons
+    var H = t.headline || {}, typed = headLinesTyped(H.uppercase !== false), text = typed.join(' ');
     if (!text) return;
     var one = H.oneLine || { size: 96, maxWidth: 890, padX: 45, padTop: 50, padBottom: 50 }, two = H.twoLines || { size: 84, maxWidth: 928, padX: 25, padTop: 34, padBottom: 36, gap: 46 };
     function font(px) { ctx.font = (H.weight || 600) + ' ' + px + 'px "' + (H.font || 'Special Gothic Condensed') + '", "Arial Narrow", sans-serif'; }
     function width(s2, px) { font(px); return ctx.measureText(s2).width; }
     var lines = [text], size = one.size, L = one;
     var want = thumb.headLines || 0, w = text.split(' '), best = null;      // 0 = fit it: one line, or two when one is too long
-    if (want >= 3 && w.length >= 3) {
+    if (typed.length > 1) {
+      var wideT = 0;
+      typed.forEach(function (ln) { wideT = Math.max(wideT, width(ln, 100)); });
+      lines = typed; size = Math.min(two.size, two.maxWidth / wideT * 100); L = two;
+    } else if (want >= 3 && w.length >= 3) {
       // three lines: the two breaks that leave the longest line as short as it can be
       for (var p1 = 1; p1 < w.length - 1; p1++) for (var p2 = p1 + 1; p2 < w.length; p2++) {
         var parts = [w.slice(0, p1).join(' '), w.slice(p1, p2).join(' '), w.slice(p2).join(' ')];
@@ -763,6 +778,7 @@
     for (i = 0; i < art.bands.length; i++) ctx.drawImage(art.bands[i].img, art.bands[i].x, art.bands[i].y);
     for (i = 0; i < (t.dividers || []).length; i++) { var dv = t.dividers[i]; ctx.fillStyle = dv.color || (t.headline && t.headline.box) || '#000'; ctx.fillRect(dv.x, dv.y, dv.w, dv.h); }
     drawHeadline(ctx, t, W);
+    fitHeadBox();
   }
   // -- undo / redo: what is in each window, how each picture is placed, the template and the headline --
   var undoStack = [], redoStack = [];

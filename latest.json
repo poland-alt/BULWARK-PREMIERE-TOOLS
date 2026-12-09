@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.7.4",
-      "notes": "New clips (Clips tab) and vertical versions (Reframe) are now set to the frame rate of their footage, so 30 fps cameras are no longer cut in a 23.976 sequence. The report says when a rate was changed.",
+      "version": "2.7.5",
+      "notes": "Thumbnail: the headline box now takes more than one line. Press Return where you want the title to break and each line you type becomes a line of the title. With no Return in it, Title lines still breaks it for you.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "c1a493ff539ca69ba4587ef1fbabbcd89cdcc27f8297f622fcb924d771cf8d3f",
+        "CSXS/manifest.xml": "adda707ee94b442e036cacca8c2602464f49f230d717e5688500e685624dbe41",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -112,12 +112,12 @@
         "bin/syncoffset.swift": "2c6ab160db3f135b84f47a1d375813a389546dda53fa29a2375033960a1e112b",
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
-        "index.html": "95cbae8142721190b797629e65028f37b8cd82cc88fee65e424fb0e2f1001e75",
+        "index.html": "62f9f84294af4abce1e5c0b507b73019fb4f9c0554885a0f8286a6ea18702222",
         "jsx/captions.jsx": "2825799f75b4ab66944309e4dba95c85b6834f10c93c2576222cb76df997a3eb",
         "jsx/reformat.jsx": "c61b879d8c43e370d438ad1c53b17e5b1029716f0cd927a61968b1be5364f94c",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
-        "lib/app.js": "cca4070e0d676a9b1838fc49eba6bbb3b5643400ae0e45d03bd7ac8484890c77",
+        "lib/app.js": "a6d8c2cb9daea697f79eb15c76cb394895c55fc3d95308e9023468e95f99a58c",
         "lib/engine.js": "4c93ae6983a5c6595a1eb7a4aa84dfb0f25b3294ac0a6e6a118e82c50e0f4fe5",
         "lib/faces.js": "0ad04b46bb03c45f84d96ee7357a8687b5dcace0b7f0ed5697543dfb0f7ca874",
         "lib/readtext.js": "8b8a7df98cf4392924ffa4fe59bb8c0c82868847b34916fd108b2317256f2137",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "+Ql+9o3lbsH3gQQ8HqsalMi60suOJMiykkg/NR5iIuf26AuXwAFs8j7nY2snYlgM/wcSpVGg/Xk8X2wFKelPcA=="
+      "sig": "mOziIx7TrkaxrcyupSo0ZQnc6I/d0qNn0ziCPOk0XUmhrGmhyvfqwhyqYgge18ohFyNfyV0LmDmrn85PlsDTAg=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "/PE/F3fQN+ujBfs93jDTzC4mgAHrxAZ6NW3Q1GL//fxwmaC9m7AzXZ1EWg9vVYaQKAOy7W5grmAQKsmGXhlgeA=="
+      "sig": "WFnwDl4CiXgLOu9ZEbNkSJXMTfBxEgbLM2U93nBiuGTXzyuBOVGuzVfGKsd/CJbpqcSJtFKtq0a0rs1R8u6i6A=="
     }
   }
 }

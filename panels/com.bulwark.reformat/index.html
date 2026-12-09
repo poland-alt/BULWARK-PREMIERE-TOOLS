@@ -170,6 +170,9 @@
   /* thumbnail */
   #tpreview { position: sticky; top: 0; z-index: 5; background: var(--card); padding: 0 0 8px; margin: 0 0 8px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
   #tcanvas { cursor: pointer; height: 30vh; min-height: 170px; max-height: 280px; flex: 0 0 auto; border: 1px solid var(--line2); border-radius: 6px; display: block; }
+  #thead { flex: 1 1 110px; min-width: 0; min-height: 28px; padding: 5px 8px; background: #1a1a1a; color: var(--text); border: 1px solid var(--line2); border-radius: 4px; font: inherit; line-height: 1.3; resize: none; overflow: hidden; display: block; transition: border-color .12s; }
+  #thead:hover { border-color: #6a6a6a; } #thead:focus { border-color: var(--blue); outline: none; }
+  #tlines.off { opacity: .4; }
   #tside { flex: 1; min-width: 0; max-width: 250px; }
   #tside .chips { flex-wrap: wrap; margin-bottom: 5px; }
   #tside .chips .chip { flex: 1 1 auto; padding: 2px 6px; font-size: 10.5px; }
@@ -388,13 +391,13 @@
         <button id="tnew" class="secondary" title="Clear the pictures and headline and start a thumbnail for the clip that is open">New thumbnail</button>
       </div>
     </div>
-    <div class="row" style="margin:0 0 6px"><input id="thead" type="text" placeholder="Headline"><button id="tfill" class="secondary" style="width:auto;margin:0" title="Read the headline that is on the open vertical clip">From clip</button></div>
+    <div class="row" style="margin:0 0 6px"><textarea id="thead" rows="2" placeholder="Headline. Press Return where you want a new line." title="Press Return to choose where each line breaks. With no Return in it, Title lines decides."></textarea><button id="tfill" class="secondary" style="width:auto;margin:0" title="Read the headline that is on the open vertical clip">From clip</button></div>
     <div class="row" style="margin:0 0 4px"><button id="tpicksbtn" class="secondary" style="margin:0">Show picture options</button><button id="tgrab" class="secondary" style="margin:0">Use playhead frame</button><button id="tfile" class="secondary" style="margin:0" title="Use a picture from this Mac. You can also drop an image file onto the preview.">Add image file</button></div>
     <div class="hint" style="margin:2px 0 4px">Saves to <a class="link" id="tdestpath" title="Open this folder"></a> &nbsp;·&nbsp; <a class="link" id="tdestpick">Change folder…</a><span id="tdestreset"> &nbsp;·&nbsp; <a class="link">Back to Desktop</a></span></div>
     <div id="tstat" class="status"></div>
     <button id="texport" class="secondary" style="display:none;margin:0 0 6px" title="Save every picture option below as a full-size PNG. To save just one, point at it and click the arrow in its corner.">Export these pictures</button>
     <div id="tpicks"></div>
-    <details><summary>How this works</summary><div class="in hint" style="margin:0">Open the vertical clip. Click a window in the preview (or its name) to mark it, then click a picture to fill it. Drag a picture in the preview to move it. "Add image file" puts in any picture from this Mac, or drop an image onto the preview. "Use playhead frame" also works inside any 16x9 sequence, such as a person's camera nest. Double-click a picture option to jump the playhead there. "Export these pictures" saves every option as a full-size PNG; the arrow in a picture's corner saves just that one. Cmd+Z undoes the last change while this tab is showing.<br><br>"Change folder…" picks where thumbnails and exported pictures are saved.<br><br><a class="link" id="ttplfolder">Open my thumbnail templates folder</a></div></details>
+    <details><summary>How this works</summary><div class="in hint" style="margin:0">Open the vertical clip. In the headline box, press Return wherever you want a new line: each line you type is a line of the title (with no Return, "Title lines" breaks it for you). Click a window in the preview (or its name) to mark it, then click a picture to fill it. Drag a picture in the preview to move it. "Add image file" puts in any picture from this Mac, or drop an image onto the preview. "Use playhead frame" also works inside any 16x9 sequence, such as a person's camera nest. Double-click a picture option to jump the playhead there. "Export these pictures" saves every option as a full-size PNG; the arrow in a picture's corner saves just that one. Cmd+Z undoes the last change while this tab is showing.<br><br>"Change folder…" picks where thumbnails and exported pictures are saved.<br><br><a class="link" id="ttplfolder">Open my thumbnail templates folder</a></div></details>
   </div>
   </div>
 
