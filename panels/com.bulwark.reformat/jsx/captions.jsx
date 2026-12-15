@@ -302,6 +302,16 @@ $.bulwark.setOutline = function (width, scope) {
     $.bulwark.jump = function (secs) {
         try { app.project.activeSequence.setPlayerPosition(String(Math.round(secs * TICKS))); return "OK"; } catch (e) { return "ERR|" + e; }
     };
+    // In and out points of the open sequence around a section (seconds), and the playhead at its start.
+    $.bulwark.markRange = function (a, b) {
+        try {
+            var seq = app.project.activeSequence;
+            if (!seq) return "ERR|No sequence is open.";
+            seq.setInPoint(String(Math.round(a * TICKS))); seq.setOutPoint(String(Math.round(b * TICKS)));
+            seq.setPlayerPosition(String(Math.round(a * TICKS)));
+            return "OK";
+        } catch (e) { return "ERR|" + e; }
+    };
     $.bulwark.openSeq = function (id) {
         try { app.project.openSequence(id); return "OK"; } catch (e) { return "ERR|" + e; }
     };

@@ -167,6 +167,17 @@
   #caplist .cap.now span { color: var(--gold); font-weight: 700; } #caplist .cap.now input { border-color: var(--gold); background: #2e2814; }
   #caplist .cap input.saved { border-color: var(--green); } #caplist .cap input.bad { border-color: var(--red); }
 
+  /* AI prompt */
+  #aiq { display: block; width: 100%; min-height: 62px; padding: 6px 8px; margin: 0 0 6px; background: #1a1a1a; color: var(--text); border: 1px solid var(--line2); border-radius: 4px; font: inherit; line-height: 1.35; resize: vertical; transition: border-color .12s; }
+  #aiq:hover { border-color: #6a6a6a; } #aiq:focus { border-color: var(--blue); outline: none; }
+  #aiex { flex-wrap: wrap; } #aiex .chip { flex: 0 1 auto; cursor: pointer; }
+  #ailog .turn { border-top: 1px solid var(--line); padding: 9px 0 3px; }
+  #ailog .turn .q { color: var(--gold); font-weight: 600; font-size: 11.5px; margin: 0 0 5px; white-space: pre-wrap; }
+  #ailog .turn .a { color: var(--text); white-space: pre-wrap; line-height: 1.4; margin: 0 0 8px; -webkit-user-select: text; user-select: text; cursor: text; }
+  #ailog .turn .who { color: var(--text3); font-size: 10.5px; margin: 0 0 6px; }
+  #ailog .clip .top button { flex: 0 0 auto; }
+  #ailog .clip .acts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  #ailog .clip .acts .status { margin: 0; flex: 1 1 100%; }
   /* thumbnail */
   #tpreview { position: sticky; top: 0; z-index: 5; background: var(--card); padding: 0 0 8px; margin: 0 0 8px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: flex-start; }
   #tcanvas { cursor: pointer; height: 30vh; min-height: 170px; max-height: 280px; flex: 0 0 auto; border: 1px solid var(--line2); border-radius: 6px; display: block; }
@@ -225,7 +236,7 @@
   </div>
   <div id="update"></div>
   <div id="seqbar" title="The sequence that is open in Premiere. Every step works on this one."><span id="seqname">No sequence open</span><span id="seqmeta"></span><span id="seqbadge" class="badge"></span></div>
-  <div id="tabs"><span data-tab="setup">Setup</span><span data-tab="clips">Clips</span><span data-tab="reframe">Reframe</span><span data-tab="captions">Captions</span><span data-tab="thumb">Thumbnail</span><span data-tab="settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></span></div>
+  <div id="tabs"><span data-tab="setup">Setup</span><span data-tab="clips">Clips</span><span data-tab="reframe">Reframe</span><span data-tab="captions">Captions</span><span data-tab="thumb">Thumbnail</span><span data-tab="ai" title="Ask the AI assistant about the open sequence">AI prompt</span><span data-tab="settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></span></div>
 
   <div class="tab" id="tab-reframe">
   <div class="card">
@@ -399,6 +410,23 @@
     <div id="tpicks"></div>
     <details><summary>How this works</summary><div class="in hint" style="margin:0">Open the vertical clip. In the headline box, press Return wherever you want a new line: each line you type is a line of the title (with no Return, "Title lines" breaks it for you). Click a window in the preview (or its name) to mark it, then click a picture to fill it. Drag a picture in the preview to move it. "Add image file" puts in any picture from this Mac, or drop an image onto the preview. "Use playhead frame" also works inside any 16x9 sequence, such as a person's camera nest. Double-click a picture option to jump the playhead there. "Export these pictures" saves every option as a full-size PNG; the arrow in a picture's corner saves just that one. Cmd+Z undoes the last change while this tab is showing.<br><br>"Change folder…" picks where thumbnails and exported pictures are saved.<br><br><a class="link" id="ttplfolder">Open my thumbnail templates folder</a></div></details>
   </div>
+  </div>
+
+  <div class="tab" id="tab-ai">
+  <div class="card">
+    <h2>Ask about the open sequence</h2>
+    <div class="sub">Open an episode or a clip and ask anything about what is said in it: look for a moment worth clipping, or ask it to grab a particular section. The panel transcribes the sequence on this Mac (or reuses the transcript it already has) and sends it with your prompt to the assistant below.</div>
+    <div class="field"><label for="aiprov">Assistant</label><select id="aiprov"></select></div>
+    <div id="aiusing" class="hint" style="margin:-4px 0 8px"></div>
+    <textarea id="aiq" rows="3" placeholder="For example: Find the part where they talk about the Senate race, or: Is there a funny 60 to 90 second exchange about Vance?"></textarea>
+    <div id="aiex" class="chips"><span class="chip" data-q="Find the strongest moment about ">Find a moment about…</span><span class="chip" data-q="Grab the section where they say ">Grab the section where…</span><span class="chip" data-q="Summarize this in five bullet points, with the time of each.">Summarize</span></div>
+    <button id="aiask">Ask</button>
+    <div id="aistat" class="status"></div>
+    <div id="aimanual"></div>
+    <div id="ailog"></div>
+    <a class="link" id="ainew" style="display:none">Start a new conversation</a>
+  </div>
+  <div class="card"><details><summary>How this works</summary><div class="in hint" style="margin:0">Every answer is about the sequence that is open in Premiere, so open the episode (or the clip) first. When the answer points at a part of the sequence it is listed under the answer: "Go to" moves the playhead there, "Mark in/out" sets the sequence's in and out points around it, and "Cut clip" makes it its own sequence in your clips bin, the same way the Clips tab does. You can rename a section before cutting it.<br><br>Follow-up prompts remember the conversation, so "start that one a sentence earlier" or "find another like the second one" work. The assistant and its model are the ones set on the Settings tab; you can switch assistant here too. The transcript is made by speech recognition, so names can be misheard, and the assistant only knows what is said, not what is on screen.</div></details></div>
   </div>
 
   <div class="tab" id="tab-settings">

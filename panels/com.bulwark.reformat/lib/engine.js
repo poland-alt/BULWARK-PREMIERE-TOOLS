@@ -142,6 +142,52 @@
     return out;
   };
 
+  // ---- AI prompt: a free question about the open sequence ----
+  E.promptSystem = function () {
+    return 'You help a video editor at The Bulwark, a political news and commentary outlet, work with a sequence that is open in Adobe Premiere Pro. ' +
+      'You are given the transcript of that sequence and a request from the editor.\n\n' +
+      'The transcript is numbered by sentence, each with the time it starts. It was made by speech recognition, so names and some words are misheard; read through that. There are no speaker labels, and you cannot see the picture: you only know what is said.\n\n' +
+      'Answer the request directly and briefly in "answer", in plain text with no markdown. Give times as they appear in the transcript when you point at something. Quote the transcript word for word when you quote, and never invent something that is not in it; if what the editor wants is not there, say so.\n\n' +
+      'Whenever the request is about finding, picking, grabbing, cutting or locating a part of the sequence (a moment, a quote, a topic, a possible clip), also list each part in "sections" so the editor can jump to it or cut it: ' +
+      'first_line and last_line (the sentence numbers it starts and ends on, inclusive), title (3 to 6 plain words naming it, used as a sequence name, no punctuation) and why (one sentence on what is in it). ' +
+      'A section meant as a social clip should stand on its own: start where the thought starts and end on a landed point, and keep to any length the editor asks for. A section meant only to locate something can be as short as one sentence. ' +
+      'Put the best match first, and give at most eight. If the request does not call for any part of the sequence (a summary, a question about the content, writing a caption), leave "sections" empty.';
+  };
+  E.promptSchema = {
+    type: 'object', additionalProperties: false, required: ['answer', 'sections'],
+    properties: { answer: { type: 'string' }, sections: { type: 'array', items: {
+      type: 'object', additionalProperties: false, required: ['first_line', 'last_line', 'title', 'why'],
+      properties: { first_line: { type: 'integer' }, last_line: { type: 'integer' }, title: { type: 'string' }, why: { type: 'string' } }
+    } } }
+  };
+  E.promptShape = '{"answer": "your reply to the editor", "sections": [{"first_line": 12, "last_line": 31, "title": "three to six words", "why": "one sentence"}]}';
+  // The request with what came before it in the conversation: turns = [{ q, a, sections: [{first_line, last_line, title}] }]
+  E.promptUser = function (name, total, transcript, turns, question) {
+    var before = '';
+    for (var i = 0; i < (turns || []).length; i++) {
+      var t = turns[i], secs = [];
+      for (var k = 0; k < (t.sections || []).length; k++) secs.push('  ' + (k + 1) + '. sentences ' + t.sections[k].first_line + ' to ' + t.sections[k].last_line + ': ' + t.sections[k].title);
+      before += 'Editor: ' + t.q + '\nYou: ' + t.a + (secs.length ? '\nSections you listed:\n' + secs.join('\n') : '') + '\n\n';
+    }
+    return 'Sequence: ' + name + '\nLength: ' + E.clock(total) + '\n\nTranscript:\n' + transcript +
+      (before ? '\n\nThe conversation so far:\n' + before : '\n\n') + 'The editor\'s request now:\n' + question;
+  };
+  // For an assistant that reads a page at a time: the request is put to each part, and only sections come back.
+  E.promptParts = function (words, sents, question) {
+    var parts = [], i = 0;
+    while (i < sents.length) {
+      var lines = [], len = 0, j = i;
+      while (j < sents.length && (len < 6500 || j === i)) {
+        var l = '[' + (j + 1) + '] ' + E.clock(words[sents[j].a].s) + ' ' + sents[j].text;
+        lines.push(l); len += l.length + 1; j++;
+      }
+      parts.push('This is one part of a longer sequence (sentences ' + (i + 1) + ' to ' + j + '). List at most two sections of this part that answer the request, or none if nothing here does. Keep "answer" to one short sentence.\n\nTranscript:\n' + lines.join('\n') + '\n\nThe editor\'s request:\n' + question);
+      if (j >= sents.length) break;
+      i += Math.max(1, Math.floor((j - i) / 2));
+    }
+    return parts;
+  };
+
   // ---- IG headlines ----
   // The on-screen headline of a social clip: the few words that sit over the video. 4 to 8 words, never a caption.
   E.headSystem = function () {

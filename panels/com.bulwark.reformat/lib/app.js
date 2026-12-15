@@ -402,7 +402,7 @@
 
   // ---- 1. find clips ----
   var found = null;   // { info, clips }
-  function busy(on) { var b = ['find', 'cut', 'caption', 'heads', 'txexport']; for (var i = 0; i < b.length; i++) $(b[i]).disabled = on; }
+  function busy(on) { var b = ['find', 'cut', 'caption', 'heads', 'txexport', 'aiask']; for (var i = 0; i < b.length; i++) $(b[i]).disabled = on; }
   function showClips() {
     var box = $('clips'); box.innerHTML = '';
     if (!found || !found.clips.length) { $('cut').style.display = 'none'; return; }
@@ -546,6 +546,95 @@
       });
     });
   });
+
+  // ---- AI prompt: ask the assistant anything about the open sequence ----
+  var chat = { id: '', turns: [] };      // the conversation so far; every turn is about the sequence with this id
+  function aiShow() {
+    var p = providerNow(), items = [];
+    for (var id in PROVIDERS) items.push([id, PROVIDERS[id].name]);
+    fillSelect($('aiprov'), items, p);
+    $('aiusing').textContent = p === 'apple' ? 'Runs on this Mac. It reads the transcript a page at a time, so it can point at sections but its answers are rough.'
+      : p === 'paste' ? 'Your prompt and the transcript are copied for you to paste into any chat, and the answer is pasted back.'
+      : keyOf(p) && modelOf(p) ? 'Model: ' + modelOf(p) + '. Change it on the Settings tab.'
+      : 'No key or model is saved for this assistant yet, so the prompt goes through a chat by copy and paste. Add the key on the Settings tab.';
+  }
+  $('aiprov').addEventListener('change', function () { store('bulwark_provider', $('aiprov').value); showProvider(); aiShow(); });
+  document.querySelector('#tabs span[data-tab=ai]').addEventListener('click', aiShow);
+  [].forEach.call($('aiex').children, function (c) {
+    c.addEventListener('click', function () { var el = $('aiq'); el.value = c.getAttribute('data-q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+  });
+  function aiSection(turnInfo, c) {      // one part of the sequence the answer points at: go to it, mark it, or cut it
+    var d = document.createElement('div'); d.className = 'clip';
+    d.innerHTML = '<div class="top"><input type="text"><button class="secondary">Go to</button></div><div class="meta"></div><div class="why"></div><div class="ends"></div>' +
+      '<div class="acts"><button class="secondary">Mark in/out</button><button class="secondary">Cut clip</button><div class="status"></div></div>';
+    var name = d.getElementsByTagName('input')[0], b = d.getElementsByTagName('button'), st = d.querySelector('.status');
+    name.value = c.title; name.addEventListener('input', function () { c.title = name.value; });
+    d.querySelector('.meta').textContent = E.clock(c.s) + ' to ' + E.clock(c.e) + '  (' + E.clock(c.e - c.s) + ')';
+    d.querySelector('.why').textContent = c.why;
+    d.querySelector('.ends').textContent = c.first === c.last ? '"' + c.first.slice(0, 160) + (c.first.length > 160 ? '…' : '') + '"'
+      : 'Starts: "' + c.first.slice(0, 70) + (c.first.length > 70 ? '…' : '') + '"  Ends: "' + (c.last.length > 70 ? '…' : '') + c.last.slice(-70) + '"';
+    // the answer is about one sequence: bring that one to the front before moving its playhead
+    function there(code, done) { jsx('$.bulwark.openSeq(' + q(turnInfo.id) + ')', function () { jsx(code, done); }); }
+    b[0].addEventListener('click', function () { there('$.bulwark.jump(' + c.s + ')', function () {}); });
+    b[1].addEventListener('click', function () {
+      there('$.bulwark.markRange(' + c.s + ',' + c.e + ')', function (r) { say(st, r.split('|')[0] === 'OK' ? 'In and out points set in "' + turnInfo.name + '".' : (r.split('|').slice(1).join('|') || 'Premiere did not answer.'), r.split('|')[0] === 'OK' ? 'ok' : 'err'); });
+    });
+    b[2].addEventListener('click', function () {
+      var seqName = 'SOC - ' + (c.title.replace(/[\\\/:*?"<>|\r\n\t]/g, ' ').replace(/\s+/g, ' ').replace(/^ | $/g, '') || 'Clip'), BIN = binName();
+      busy(true); b[2].disabled = true; say(st, 'Cutting ' + seqName + '…');
+      setTimeout(function () {
+        jsx('$.bulwark.cutClip(' + [q(turnInfo.id), q(seqName), c.s, c.e, q(BIN)].join(',') + ')', function (r) {
+          var p = r.split('|');
+          jsx('$.bulwark.openSeq(' + q(turnInfo.id) + ')', function () {
+            busy(false); b[2].disabled = false;
+            if (p[0] !== 'OK') return say(st, 'Not cut: ' + (p.slice(1).join('|') || 'Premiere did not answer.'), 'err');
+            st.className = 'status ok'; st.textContent = 'Cut "' + seqName + '" (' + E.clock(+p[2]) + ') into the bin "' + BIN + '".  ';
+            var a = document.createElement('a'); a.className = 'link'; a.textContent = 'Open it';
+            a.addEventListener('click', function () { jsx('$.bulwark.openSeq(' + q(p[1]) + ')', function () {}); }); st.appendChild(a);
+          });
+        });
+      }, 60);
+    });
+    return d;
+  }
+  function aiAsk() {
+    var st = $('aistat'), question = $('aiq').value.replace(/^\s+|\s+$/g, '');
+    if (!question) return say(st, 'Type what you want to find or know first.', 'err');
+    busy(true);
+    transcribe(function (t) { say(st, t); }, false, function (err, info) {
+      if (err) { busy(false); return say(st, err, 'err'); }
+      if (chat.id !== info.id) chat = { id: info.id, turns: [] };          // another sequence: a new conversation
+      var sents = E.sentences(info.words), p = providerNow(), who = PROVIDERS[p].name.split(' (')[0];
+      var lead = info.cached ? '' : 'Transcribed ' + info.words.length + ' words. ';
+      ask({ box: $('aimanual'), what: 'your prompt and the transcript', field: 'sections', effort: 'medium', schema: E.promptSchema,
+        parts: E.promptParts(info.words, sents, question), join: E.joinClips,
+        system: E.promptSystem(), user: E.promptUser(info.name, info.total, E.transcriptText(info.words, sents), chat.turns.slice(-6), question),
+        shape: E.promptShape, status: function (t) { say(st, t); },
+        waiting: lead + 'Claude is reading "' + info.name + '" (' + E.clock(info.total) + ')…', manual: lead + 'Follow the three steps below.' }, function (e2, res, more) {
+        busy(false);
+        if (e2 === 'cancel') return say(st, 'Cancelled. Your prompt is still in the box.');
+        if (e2) return say(st, e2, 'err');
+        var picks = (res.sections || []).filter(function (x) { return x && sents[x.first_line - 1] && sents[x.last_line - 1] && x.last_line >= x.first_line; });
+        var secs = E.clipTimes(picks, info.words, sents, info.total);
+        var answer = String(res.answer || '').replace(/^\s+|\s+$/g, '') || (secs.length ? 'Here ' + (secs.length === 1 ? 'is the section' : 'are the sections') + ' that fit.' : 'Nothing in this sequence fits that.');
+        chat.turns.push({ q: question, a: answer, sections: picks });
+        var turn = document.createElement('div'); turn.className = 'turn';
+        function el(cls, text) { var e = document.createElement('div'); e.className = cls; e.textContent = text; turn.appendChild(e); return e; }
+        el('q', question);
+        el('who', (p === 'paste' ? 'Pasted answer' : who + (PROVIDERS[p].local ? '' : ' · ' + modelOf(p))) + ' · ' + info.name);
+        el('a', answer);
+        secs.forEach(function (c) { turn.appendChild(aiSection({ id: info.id, name: info.name }, c)); });
+        $('ailog').insertBefore(turn, $('ailog').firstChild);
+        $('ainew').style.display = '';
+        $('aiq').value = '';
+        say(st, (secs.length ? secs.length + ' section' + (secs.length === 1 ? '' : 's') + ' found. ' : '') + 'Ask a follow-up, or start a new conversation below.' + (more ? ' ' + more : ''), 'ok');
+      });
+    });
+  }
+  $('aiask').addEventListener('click', aiAsk);
+  $('aiq').addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); if (!$('aiask').disabled) aiAsk(); } });
+  $('ainew').addEventListener('click', function () { chat = { id: '', turns: [] }; $('ailog').innerHTML = ''; $('ainew').style.display = 'none'; say($('aistat'), 'New conversation.'); $('aiq').focus(); });
+  aiShow();
 
   // ---- thumbnail ----
   // A template is a folder with template.json (windows, headline style) and overlay.png (artwork with see-through
