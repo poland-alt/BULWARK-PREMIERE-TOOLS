@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.7.6",
-      "notes": "New AI prompt tab: ask the assistant set in Settings (Claude, ChatGPT, Gemini, Apple Intelligence or copy and paste) anything about the open sequence. When the answer points at part of the sequence you can go to it, mark in and out around it, or cut it into its own clip. Follow-up prompts remember the conversation.",
+      "version": "2.7.7",
+      "notes": "Reframe: a media nest that shows the plain wide shot until media comes up (people small beside the media, wide underneath) now becomes a proper vertical: person, media, person in the 3-UP frame, and the vertical wide for the rest. Multicam cuts are also matched when two angles show the same picture, so wide shots are no longer left as a centre crop.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "c16c619295bf96abef1e498b346dae4c338ccf599aa9e1400f73ffdff3cc0ca9",
+        "CSXS/manifest.xml": "e12bcbe62a1e73df3a092d73f8eb0f8d9d296754ad6387d46c86cb5999adc845",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -112,9 +112,9 @@
         "bin/syncoffset.swift": "2c6ab160db3f135b84f47a1d375813a389546dda53fa29a2375033960a1e112b",
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
-        "index.html": "3ce32bc2aa7743b0249efa0ab4fb5d0865da16372c8b244bc29a315fbb8d05df",
+        "index.html": "f1f4616bed76e71cb3c7518ce1b18c0a5e2205d13db9f42132dd9e0e25bd16e9",
         "jsx/captions.jsx": "7c93a8ee9b0ce26de068638968d7c4cc54d92ad104633df62a0e139928f83ce4",
-        "jsx/reformat.jsx": "c61b879d8c43e370d438ad1c53b17e5b1029716f0cd927a61968b1be5364f94c",
+        "jsx/reformat.jsx": "0f35be3ab2584cc7a0b0ec6fceb74b213f1e6436edca61b78614494d29a8a696",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
         "lib/app.js": "4084076119f1d4d0e4b0065b90c883c30f7195846929a985db6f75655d374bda",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "FD2LAhZ2iTppa9Peo2tWHRwIQhb7+huLh0m6IW6VknqRN43VJNtBUi4q8J5BtXbdJ4WqbWGhE/vwj7VDtoKaIA=="
+      "sig": "HObnSUlaUIkgfnLQ1nXzUNY+PotMr+vXystqU18p328e+icrjH6oUcNXJy7DXRzk6eaRCFTsg8nqDZh8XLqHKQ=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "ehJy2YKHEcBUEaQCxKpeUKdXjO4fPqah8iTAzAMxwA8AojDkPF0YRcYxo0nCCRRRREZUz1cagcs3KUBm6FycLw=="
+      "sig": "0UjgJRTVFX7CrKX03MY9zpxSXxurqKUTocfHUSyVgmJGR0UuEI4x082cQLHfJD/6rzRWZvni1Jvowdgsri402Q=="
     }
   }
 }

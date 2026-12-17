@@ -763,16 +763,25 @@
         (function next(i) {
           if (i >= rows.length) return done(out.join(';'));
           pixels(rows[i][1], function (tl) {
-            var cands = rows[i].slice(2), best = null, second = Infinity;
+            var cands = rows[i].slice(2), seen = [];
             (function each(j) {
               if (j >= cands.length || !tl) {
-                // the same picture, and clearly closer than any other angle
-                if (best && best.d < 12 && second - best.d > 10) out.push(rows[i][0] + '=' + best.track);
+                // the same picture, and clearly closer than any other angle. Two angles can show the very same picture
+                // (a wide shot, and a media nest that is just that wide until media comes up): then either is right,
+                // and the lower track, the plain one, is taken.
+                seen.sort(function (a, b) { return a.d - b.d; });
+                var best = seen[0], pick = best && best.d < 12 ? best : null;
+                for (var k = 1; pick && k < seen.length; k++) {
+                  if (seen[k].d - best.d > 10) break;
+                  if (gap(seen[k].g, best.g) > 8) { pick = null; break; }
+                  if (+seen[k].track < +pick.track) pick = seen[k];
+                }
+                if (pick) out.push(rows[i][0] + '=' + pick.track);
                 return next(i + 1);
               }
               var cut = cands[j].indexOf('>');
               pixels(cands[j].slice(cut + 1), function (g) {
-                if (g) { var d = gap(tl, g); if (!best || d < best.d) { if (best) second = best.d; best = { d: d, track: cands[j].slice(0, cut) }; } else if (d < second) second = d; }
+                if (g) seen.push({ d: gap(tl, g), g: g, track: cands[j].slice(0, cut) });
                 each(j + 1);
               });
             })(0);

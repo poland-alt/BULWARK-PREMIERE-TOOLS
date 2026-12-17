@@ -664,6 +664,22 @@ $.bulwark.vert = {
             }
             if (first) { var v = visRect(first, W, H); cams.push({ track: t, x: v.x, y: v.y, area: v.area, u: v.u, x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1, name: String(first.name), item: first.projectItem }); }
         }
+        // A wide nest lying full-frame under the others, on screen only while they are not (a "media PiP" nest: the
+        // plain wide shot until media comes up, then the people small beside the media). It is not one of the people
+        // in the layout: in the vertical copy it becomes the vertical version of that wide.
+        var under = null, j;
+        for (i = 0; cams.length > 2 && i < cams.length && !under; i++) {
+            var inner = seqFor(cams[i].item);
+            if (!inner || isSolo(inner) || inner.frameSizeVertical > inner.frameSizeHorizontal || cams[i].area < W * H * 0.8 || isMediaName(cams[i].name)) continue;
+            var mine = seq.videoTracks[cams[i].track].clips, clash = false;
+            for (j = 0; j < cams.length && !clash; j++) {
+                if (j === i) continue;
+                var theirs = seq.videoTracks[cams[j].track].clips;
+                for (var a = 0; a < mine.numItems && !clash; a++) for (var b = 0; b < theirs.numItems; b++) if (!theirs[b].disabled && !mine[a].disabled && overlaps(theirs[b], mine[a].start.seconds, mine[a].end.seconds)) { clash = true; break; }
+            }
+            if (!clash) under = cams[i];
+        }
+        if (under) { var rest = []; for (i = 0; i < cams.length; i++) if (cams[i] !== under) rest.push(cams[i]); cams = rest; }
         var media = null;
         for (i = 0; i < cams.length && !media; i++) if (isMediaName(cams[i].name)) media = cams[i];
         if (!media && cams.length > 2) {
@@ -682,7 +698,7 @@ $.bulwark.vert = {
             if (!media && cams.length && part > 0.04 && part < 0.8) { media = { track: stills[i].track, still: true, name: String(stills[i].clip.name) }; end = Math.max(end, stills[i].clip.end.seconds); }
             else junk.push(stills[i].clip);
         }
-        return { cams: cams, media: media, junk: junk, end: end };
+        return { cams: cams, media: media, junk: junk, end: end, under: under };
     }
     function isMediaName(n) { return /media|screen ?share/i.test(String(n)); }
     function shortName(n) { return String(n).replace(/\.[A-Za-z0-9]+$/, "").replace(/[-_ ]+[0-9a-f]{6,}[-_0-9a-zA-Z ]*$/, ""); }
@@ -704,13 +720,14 @@ $.bulwark.vert = {
         for (t = 0; t < nest.videoTracks.numTracks; t++) {
             var role = media && media.track === t ? "media" : "";
             for (j = 0; j < cams.length; j++) if (cams[j].track === t) role = "cam";
+            if (parts.under && parts.under.track === t) role = "under";
             var nc = nest.videoTracks[t].clips, oc = t < wide.videoTracks.numTracks ? wide.videoTracks[t].clips : null;
             for (c = 0; c < nc.numItems; c++) {
                 var orig = oc && c < oc.numItems ? oc[c] : null, ok = false;
                 if (role && orig && !orig.disabled) ok = (role === "media" && media.still) ? CFG.stillExt.test(String(orig.name)) : isCameraClip(orig);
                 if (!ok) { junk.push(nc[c]); continue; }
                 if (!keep[t]) keep[t] = [];
-                keep[t].push({ clip: nc[c], at: nc[c].start.seconds, v: visRect(orig, wideW, wideH) });
+                keep[t].push({ clip: nc[c], at: nc[c].start.seconds, end: nc[c].end.seconds, inSec: orig.inPoint.seconds, v: visRect(orig, wideW, wideH) });
             }
         }
         if (media && media.full) {
@@ -728,7 +745,7 @@ $.bulwark.vert = {
             var at = nest.audioTracks[t];
             for (c = at.clips.numItems - 1; c >= 0; c--) at.clips[c].remove(false, false);
         }
-        if (cams.length === 0 || (cams.length < 2 && !media)) {
+        if (!parts.under && (cams.length === 0 || (cams.length < 2 && !media))) {
             if (cams.length === 0) {
                 // nothing usable inside: don't put an empty nest on the timeline, keep the centre-cropped wide instead
                 review.push("\"" + wide.name + "\" has no camera clips inside it, so no vertical wide was built; the wide shots stay a centre crop.");
@@ -823,11 +840,40 @@ $.bulwark.vert = {
             }
             if (shortfall) review.push("\"" + nest.name + "\": the media does not fill its window, so there is nothing behind its edges. Add a background plate under it if needed.");
         }
-        var frame = frameIn(showBin, pip ? "pip" : (three ? "3up" : "2up"));
-        if (!frame) review.push("\"" + showBin.name + "\" has no " + (pip ? "3-person PIP" : (three ? "3-UP" : "2-up")) + " frame, so \"" + nest.name + "\" has no frame on it.");
-        else {
-            var ft = firstFreeTrack(nest, top + 1, 0, end);
-            if (ft < 0 || !placeStill(nest, frame, ft, 0, end)) review.push("Could not place " + frame.name + " in \"" + nest.name + "\"; add it on the top track.");
+        // the wide underneath: each stretch of it becomes the same stretch of that wide's own vertical version
+        if (parts.under) {
+            // (one already built in this run is used again; otherwise an existing one, unless a fresh build was asked for)
+            var run = $.bulwark._run || ($.bulwark._run = { built: {}, fresh: false });
+            var inner = seqFor(parts.under.item), iv = run.built[inner.sequenceID] || (run.fresh ? null : seqNamed(inner.name + " VERT")), uk = keep[parts.under.track] || [], utr = nest.videoTracks[parts.under.track];
+            if (iv && iv.frameSizeVertical <= iv.frameSizeHorizontal) iv = null;
+            if (!iv) { var built = buildVerticalNest(inner, showBin, review, "auto"); iv = built ? built.seq : null; if (iv) run.built[inner.sequenceID] = iv; }
+            top = Math.max(top, parts.under.track);
+            for (c = 0; c < uk.length; c++) {
+                for (j = utr.clips.numItems - 1; j >= 0; j--) if (Math.abs(utr.clips[j].start.seconds - uk[c].at) < EPS) { try { utr.clips[j].remove(false, false); } catch (eU) {} }
+                if (!iv) continue;
+                iv.projectItem.setInPoint(uk[c].inSec, 4);
+                iv.projectItem.setOutPoint(uk[c].inSec + (uk[c].end - uk[c].at), 4);
+                var putU = overwriteVideo(nest, parts.under.track, iv.projectItem, uk[c].at, uk[c].end);
+                if (putU && Math.abs(putU.end.seconds - uk[c].end) > EPS) putU.end = time(uk[c].end);
+                if (!putU) review.push("\"" + nest.name + "\": could not place \"" + iv.name + "\" at " + tc(uk[c].at) + "; add it by hand.");
+            }
+            if (iv) { try { iv.projectItem.clearInPoint(4); iv.projectItem.clearOutPoint(4); } catch (eC) {} }
+            else review.push("\"" + nest.name + "\": could not build a vertical version of \"" + inner.name + "\", so those stretches are empty.");
+        }
+        // the frame goes over the stretches where the people are on screen (all of the nest, unless a wide lies under them)
+        var spans = [];
+        for (k = 0; k < cams.length; k++) { var sk = keep[cams[k].track] || []; for (c = 0; c < sk.length; c++) spans.push({ s: sk[c].at, e: sk[c].end }); }
+        spans.sort(function (p1, p2) { return p1.s - p2.s; });
+        var merged = [];
+        for (k = 0; k < spans.length; k++) {
+            if (merged.length && spans[k].s <= merged[merged.length - 1].e + EPS) merged[merged.length - 1].e = Math.max(merged[merged.length - 1].e, spans[k].e);
+            else merged.push({ s: spans[k].s, e: spans[k].e });
+        }
+        var frame = n ? frameIn(showBin, pip ? "pip" : (three ? "3up" : "2up")) : null;
+        if (n && !frame) review.push("\"" + showBin.name + "\" has no " + (pip ? "3-person PIP" : (three ? "3-UP" : "2-up")) + " frame, so \"" + nest.name + "\" has no frame on it.");
+        for (k = 0; frame && k < merged.length; k++) {
+            var ft = firstFreeTrack(nest, top + 1, merged[k].s, merged[k].e);
+            if (ft < 0 || !placeStill(nest, frame, ft, merged[k].s, merged[k].e)) { review.push("Could not place " + frame.name + " in \"" + nest.name + "\" at " + tc(merged[k].s) + "; add it on the top track."); break; }
         }
         $.bulwark.matchRate(nest);
         return { seq: nest, offset: 0, made: true, media: !!media };
@@ -1896,14 +1942,16 @@ $.bulwark.vert = {
 
             // 9. Wide shots: swap each wide clip for the vertical version of that nest, building the nest if it does not exist.
             var nests = {}, nWide = 0, madeNests = [], usedNests = [];
+            $.bulwark._run = { built: {}, fresh: CFG.forceBuild || rebuild === true || rebuild === "true" };
             for (i = 0; i < wideClips.length; i++) {
                 var wc = wideClips[i], wsq = seqFor(wc.item), nid = wsq.sequenceID;
                 if (!(nid in nests)) {
                     var fresh = CFG.forceBuild || rebuild === true || rebuild === "true";
-                    var vn = fresh ? null : verticalLayerIn(wsq);
+                    var vn = fresh ? null : verticalLayerIn(wsq), run = $.bulwark._run;
+                    if (run.built[nid]) { vn = { seq: run.built[nid], offset: 0 }; madeNests.push(vn.seq.name); }      // built a moment ago, inside another wide
                     if (!vn && !(rebuild === true || rebuild === "true")) { var ex = seqNamed(wsq.name + " VERT"); if (ex && ex.sequenceID !== seq.sequenceID) vn = { seq: ex, offset: 0 }; }
-                    if (!vn) { vn = buildVerticalNest(wsq, showBin, review, order); if (vn && vn.made) madeNests.push(vn.seq.name); }
-                    else usedNests.push(vn.seq.name);
+                    if (!vn) { vn = buildVerticalNest(wsq, showBin, review, order); if (vn && vn.made) { madeNests.push(vn.seq.name); run.built[nid] = vn.seq; } }
+                    else if (!run.built[nid]) usedNests.push(vn.seq.name);
                     nests[nid] = vn;
                 }
                 var nst = nests[nid];
