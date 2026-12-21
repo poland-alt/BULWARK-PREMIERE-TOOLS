@@ -117,6 +117,7 @@ $.bulwark.vert = {
             if (one) return null;
             one = c;
         }
+        if (one && (RE_PIP.test(one.name) || RE_3UP.test(one.name))) return null;   // named for another layout: not a 2-up
         return one;
     }
     // A still kept in a bin under "9x16 Frames" is a frame whatever it is called ("BREAKDOWN (1).png").

@@ -1,8 +1,8 @@
 {
   "panels": {
     "com.bulwark.reformat": {
-      "version": "2.7.7",
-      "notes": "Reframe: a media nest that shows the plain wide shot until media comes up (people small beside the media, wide underneath) now becomes a proper vertical: person, media, person in the 3-UP frame, and the vertical wide for the rest. Multicam cuts are also matched when two angles show the same picture, so wide shots are no longer left as a centre crop.",
+      "version": "2.7.8",
+      "notes": "Reframe: a three-person wide shot is stacked with all three people again. The 2-or-3-people choice and the stacking order are now remembered per set of cameras, so a choice made on a two-host show no longer drops the third person on a three-host one. A PIP or 3-UP frame file is no longer used as the 2-up frame when it is the only file in a show's bin.",
       "files": [
         "CSXS/manifest.xml",
         "bin/THIRD-PARTY-LICENSES.txt",
@@ -96,7 +96,7 @@
         "templates/thumbs/trio-maga-monday/top.jpg.b64"
       ],
       "hashes": {
-        "CSXS/manifest.xml": "e12bcbe62a1e73df3a092d73f8eb0f8d9d296754ad6387d46c86cb5999adc845",
+        "CSXS/manifest.xml": "89603cf5c6afdd0b60a3016e9314e6e9578188c86fde9f2da5e69f6d135be3a2",
         "bin/THIRD-PARTY-LICENSES.txt": "182773a2ce2264b671f4b930f1fd6c2e125c0c860682e3ad2015d5caa4fb324a",
         "bin/ai.b64": "f3d528f0eb9fe5d2983d14f30493558685df72d8dbc3eba80b711bae6ad25c6e",
         "bin/ai.swift": "fe8d26e757a802626dbf547f84dfababdc899f76d595e5d6ccf679cfaa77d818",
@@ -112,9 +112,9 @@
         "bin/syncoffset.swift": "2c6ab160db3f135b84f47a1d375813a389546dda53fa29a2375033960a1e112b",
         "bin/transcribe.b64": "4e1cfbc27c2f5d4f9c5bef9638593a7ed187de4c499703b71202faca457cdf2a",
         "bin/transcribe.swift": "cc72e33d1da8d2abd913365fefaa7efbbccce499df1b5b33cdfcfd65f69e58a9",
-        "index.html": "f1f4616bed76e71cb3c7518ce1b18c0a5e2205d13db9f42132dd9e0e25bd16e9",
+        "index.html": "79960490bff2181a4aacb786c3f8b16f7eb06c1cb91bf06db0ffcca087ee656c",
         "jsx/captions.jsx": "7c93a8ee9b0ce26de068638968d7c4cc54d92ad104633df62a0e139928f83ce4",
-        "jsx/reformat.jsx": "0f35be3ab2584cc7a0b0ec6fceb74b213f1e6436edca61b78614494d29a8a696",
+        "jsx/reformat.jsx": "af620d25171e423fca028df358027b9142b1881c4e987fd1333c074564ca51dc",
         "jsx/setup.jsx": "ab36a42343f105ba1a47ccab2400938aa41634760a33947fc88d6c62d372d4cb",
         "lib/CSInterface.js": "43d8b9959ad581f193b3626a057d9afb922e3cf8da89fa9e9a6831d374b39433",
         "lib/app.js": "4084076119f1d4d0e4b0065b90c883c30f7195846929a985db6f75655d374bda",
@@ -187,7 +187,7 @@
         "templates/thumbs/trio-maga-monday/template.json": "bbad111001b8565e587f346ae22ec1b38b3e17eccee01b8866cf06cbf9988b43",
         "templates/thumbs/trio-maga-monday/top.jpg.b64": "4b054c869412fd0b0adc2987aead3966291d15d7e994510e40f38e9f71ca89fc"
       },
-      "sig": "HObnSUlaUIkgfnLQ1nXzUNY+PotMr+vXystqU18p328e+icrjH6oUcNXJy7DXRzk6eaRCFTsg8nqDZh8XLqHKQ=="
+      "sig": "x7PLXM+zTA+ZTSrq+qTuPke85/tkkykO9Mg84UzvCqecDSlqpufFBJuReg6ha00/N1y2UwJpTj7uWwQ5KuE6qw=="
     },
     "com.bulwark.captiontools": {
       "version": "2.1.1",
@@ -210,7 +210,7 @@
         "lib/update-source.js": "7f2fa1d72d957dadd3943f39c8681975acdc58770e29b78a697c209a48e6b765",
         "lib/updater.js": "be6f0c42e1d3116a78404a5892d25852f8a3c92cb27fe11366b6b5ee5c8a39bf"
       },
-      "sig": "0UjgJRTVFX7CrKX03MY9zpxSXxurqKUTocfHUSyVgmJGR0UuEI4x082cQLHfJD/6rzRWZvni1Jvowdgsri402Q=="
+      "sig": "3Vmhxqyz9XMqdYUX2v7TTYPBhsaCdXOYuPphXmhEnaEm8giYc2/gm0h+pV4kCJM7UhLaq1+XrQ4TP6cL5BCyWQ=="
     }
   }
 }

@@ -533,9 +533,12 @@
     // cams: [{track: 1, name: "JVL"}, ...] from the open sequence's wide nest; falls back to V1/V2/V3
     var soloBox = document.getElementById('solo');
     try { soloBox.checked = localStorage.getItem('bulwarkSolo') === 'on'; } catch (e) {}
-    function orderKey() { return soloBox.checked ? 'bulwarkSoloOrder' : 'bulwarkOrder'; }
+    // The order and the 2-or-3-people choice are remembered per set of cameras: a choice made for a two-host show
+    // must not carry into a three-host one (it used to, and silently dropped the third person from the stack).
+    var camsId = '';
+    function orderKey() { return (soloBox.checked ? 'bulwarkSoloOrder' : 'bulwarkOrder') + (camsId ? ':' + camsId : ''); }
+    function peopleKey() { return 'bulwarkPeople' + (camsId ? ':' + camsId : ''); }
     var peopleEl = document.getElementById('people'), lastCams = null, lastMedia = false, people = 0;
-    try { people = +localStorage.getItem('bulwarkPeople') || 0; } catch (e) {}
     // every ordered pick of n items from a
     function arrangements(a, n) {
       if (n === 0) return [[]];
@@ -547,8 +550,10 @@
       return out;
     }
     function fillOrders(cams, hasMedia) {
-      var keep = orderSel.value || 'auto';
-      try { keep = localStorage.getItem(orderKey()) || keep; } catch (e) {}
+      var id = (cams || []).map(function (c) { return c.track + ' ' + c.name; }).join('|');
+      var keep = id === camsId ? (orderSel.value || 'auto') : 'auto';     // other cameras: nothing carries over
+      camsId = id; people = 0;
+      try { people = +localStorage.getItem(peopleKey()) || 0; keep = localStorage.getItem(orderKey()) || keep; } catch (e) {}
       if (!cams || cams.length < 2) {
         var onlyMedia = !!(cams && cams.length === 1 && hasMedia);
         // no wide nest to stack in this sequence: nothing to choose, and no made-up names
@@ -570,7 +575,7 @@
         var el = document.createElement('span'); el.className = 'chip' + (k === n ? ' on' : '');
         el.textContent = k === 2 ? '2 people (2-up frame)' : '3 people (3-UP frame)';
         el.addEventListener('click', function () {
-          people = k; try { localStorage.setItem('bulwarkPeople', k); localStorage.removeItem(orderKey()); } catch (e) {}
+          people = k; try { localStorage.setItem(peopleKey(), k); localStorage.removeItem(orderKey()); } catch (e) {}
           orderSel.value = ''; fillOrders(lastCams, lastMedia);
         });
         peopleEl.appendChild(el);
